@@ -1,7 +1,7 @@
 /**
  * @author Alonso Coronado Alcalde
  *
- * Suelo: convierte las imágenes de tipos de suelo en los colores del estilo y viste con ellas el terreno.
+ * Suelo: convierte las imágenes de tipos de suelo en los colores del estilo y hace con ellas el material del terreno.
  */
 import {
   Color,
@@ -11,11 +11,10 @@ import {
   RGBAFormat,
   RedFormat,
   UnsignedShort5551Type,
-  type Group,
-  type Mesh,
+  type MeshToonMaterial,
 } from 'three';
 import { TINTA, colorear } from './estilo';
-import { pedir } from './relieve';
+import { pedir, type DatosTrozo } from './relieve';
 
 /** En el orden de los tipos de docs/MAPA.md. */
 const COLORES = [
@@ -41,9 +40,9 @@ const en16Bits = ({ r, g, b }: Color): number =>
 const colores = COLORES.map((color) => en16Bits(new Color(color)));
 const lindes = COLORES.map((color) => en16Bits(new Color(color).lerp(new Color(TINTA), FUERZA_LINDE)));
 
-/** Dos bytes por píxel en vez de cuatro: con toda la zona cargada son unos 180 MB menos. */
+/** Dos bytes por píxel en vez de cuatro: el detalle cargado ocupa la mitad. */
 export function pintar(tipos: Uint8Array, ancho: number, conLindes: boolean): Uint16Array {
-  // Con un bucle y no con `from`: son más de 70 millones de píxeles y se nota en la carga.
+  // Con un bucle y no con `from`: es un cuarto de millón de píxeles por trozo y se nota al volar.
   const pixeles = new Uint16Array(tipos.length);
   for (let i = 0; i < tipos.length; i++) {
     const tipo = tipos[i];
@@ -80,22 +79,18 @@ const tonosCampo = new DataTexture(
 );
 tonosCampo.needsUpdate = true;
 
-/** shortcut: todas las imágenes de golpe, hasta la carga por trozos del paso 1.7. */
-export async function vestirTerreno(terreno: Group, idMapa: string): Promise<void> {
-  await Promise.all(
-    (terreno.children as Mesh[]).map(async (malla) => {
-      const { nivel, col, fila } = malla.userData;
-      const { tipos, ancho } = await leerTipos(`${idMapa}/suelo/${nivel}/${col}_${fila}.png`);
-      const textura = new DataTexture(pintar(tipos, ancho, nivel === 'cerca'), ancho, ancho, RGBAFormat, UnsignedShort5551Type);
-      textura.magFilter = LinearFilter;
-      textura.minFilter = LinearMipmapLinearFilter;
-      textura.generateMipmaps = true;
-      textura.anisotropy = 8;
-      textura.needsUpdate = true;
-      const material = colorear(0xffffff, tonosCampo);
-      material.map = textura;
-      malla.material = material;
-      malla.receiveShadow = true;
-    }),
-  );
+/** De tan lejos no hay datos de cultivos: el color del campo sin datos de `lejos`, para que no se vea dónde acaba uno. */
+export const sueloHorizonte = colorear(COLORES[1], tonosCampo);
+
+export async function crearSuelo(idMapa: string, { nivel, col, fila }: DatosTrozo): Promise<MeshToonMaterial> {
+  const { tipos, ancho } = await leerTipos(`${idMapa}/suelo/${nivel}/${col}_${fila}.png`);
+  const textura = new DataTexture(pintar(tipos, ancho, nivel === 'cerca'), ancho, ancho, RGBAFormat, UnsignedShort5551Type);
+  textura.magFilter = LinearFilter;
+  textura.minFilter = LinearMipmapLinearFilter;
+  textura.generateMipmaps = true;
+  textura.anisotropy = 8;
+  textura.needsUpdate = true;
+  const material = colorear(0xffffff, tonosCampo);
+  material.map = textura;
+  return material;
 }

@@ -3,12 +3,12 @@
  *
  * Arranque del juego.
  */
-import { MeshBasicMaterial, Scene, Timer, WebGLRenderer } from 'three';
+import { Scene, Timer, WebGLRenderer } from 'three';
 import { crearCamara } from './mapa/camara';
 import { CamaraLibre } from './mapa/camara-libre';
 import { crearEdificios, type Edificio } from './mapa/edificios';
 import { cargarRelieve, pedir } from './mapa/relieve';
-import { vestirTerreno } from './mapa/suelo';
+import { Terreno } from './mapa/terreno';
 import { crearMuestra } from './muestras/muestra';
 
 const panel = document.querySelector<HTMLElement>('#panel')!;
@@ -18,9 +18,8 @@ async function arrancar(): Promise<void> {
   document.title = `Héroe · ${relieve.mapa.nombre}`;
 
   const escena = new Scene();
-  const terreno = relieve.crearMallas(new MeshBasicMaterial());
-  await vestirTerreno(terreno, relieve.mapa.id);
-  escena.add(terreno);
+  const terreno = await Terreno.crear(relieve);
+  escena.add(terreno.grupo);
 
   const edificios = (await (await pedir(`${relieve.mapa.id}/edificios.json`)).json()) as Edificio[];
   escena.add(crearEdificios(edificios));
@@ -35,6 +34,7 @@ async function arrancar(): Promise<void> {
   const libre = new CamaraLibre(camara, relieve);
   libre.conectar(pintor.domElement);
   const moverSombra = await crearMuestra(escena, relieve, camara, libre);
+  await terreno.preparar(camara.position);
 
   function ajustarTamano(): void {
     camara.aspect = innerWidth / innerHeight;
@@ -51,7 +51,7 @@ async function arrancar(): Promise<void> {
     reloj.update(instante);
     // Con un tope: si la imagen se para un segundo, la cámara no pega un salto de cientos de metros.
     libre.mover(Math.min(reloj.getDelta(), 0.1));
-    relieve.ajustarDetalle(terreno, camara.position);
+    terreno.actualizar(camara.position);
     moverSombra();
     pintor.render(escena, camara);
 

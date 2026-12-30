@@ -5,5 +5,6 @@
   "municipios": ["14008"],
   "centro": { "longitud": -5.167097, "latitud": 38.578151 },
   "radioDetalle": 2048,
-  "radioLejano": 10240
+  "radioLejano": 10240,
+  "radioHorizonte": 30720
 }

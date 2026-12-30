@@ -71,7 +71,7 @@ export async function crearMuestra(
   escena.add(crearEdificios(muestra.castillo, 0.7, PIEDRA, PIEDRA), olivos, bordeOlivos, sol, sol.target, ambiente);
 
   escena.background = new Color(CIELO);
-  escena.fog = new Fog(CIELO, 1_000, 10_000);
+  escena.fog = new Fog(CIELO, 1_000, 35_000);
 
   let desdeElAire = false;
   function colocar(): void {

@@ -3,7 +3,7 @@
  *
  * Suelo de mentira de 4 trozos alrededor del origen que sube hacia el este y, el doble, hacia el sur.
  */
-import { MeshBasicMaterial, Vector3, type BufferGeometry, type Mesh } from 'three';
+import { MeshBasicMaterial, Vector3 } from 'three';
 import { expect, test } from 'vitest';
 import { ALTURA_OJOS, CamaraLibre } from './camara-libre';
 import { crearCamara } from './camara';
@@ -27,9 +27,11 @@ function crearRelieve(): Relieve {
       valores.push(new Uint16Array(alturas));
     }
   }
-  const niveles = { cerca: { lado, muestras }, lejos: { lado: 128, muestras } };
+  const niveles = { cerca: { lado, muestras }, lejos: { lado: 128, muestras }, horizonte: { lado: 256, muestras } };
   const origen = { este: 0, norte: 0, altitud: 0 };
-  return new Relieve({ id: 'prueba', nombre: 'Prueba', origen, niveles, trozos, fuentes: [] }, valores);
+  const relieve = new Relieve({ id: 'prueba', nombre: 'Prueba', origen, niveles, trozos, fuentes: [] });
+  trozos.forEach((datos, i) => relieve.guardar(datos, valores[i]));
+  return relieve;
 }
 
 test('la altura es la del punto pedido, también al oeste y al norte del centro', () => {
@@ -43,7 +45,8 @@ test('la altura es la del punto pedido, también al oeste y al norte del centro'
 
 test('la malla pone cada punto a la altura del suelo y su luz no cambia de un trozo a otro', () => {
   const relieve = crearRelieve();
-  for (const malla of relieve.crearMallas(new MeshBasicMaterial()).children as Mesh<BufferGeometry>[]) {
+  for (const datos of relieve.mapa.trozos) {
+    const malla = relieve.crearMalla(datos, new MeshBasicMaterial());
     const { position, normal } = malla.geometry.attributes;
     const ancho = muestras + 3;
     for (let b = 1; b < ancho - 1; b++) {
@@ -95,4 +98,19 @@ test('al mover el ratón a la derecha se mira al este, y no se puede dar la vuel
 
   libre.girar(0, -5000);
   expect(camara.getWorldDirection(new Vector3()).y).toBeCloseTo(1, 4);
+});
+
+test('un trozo hecho con los datos de lejos queda a la misma altura y coge su parte de la imagen', () => {
+  const niveles = { cerca: { lado: 16, muestras: 8 }, lejos: { lado: 64, muestras: 16 }, horizonte: { lado: 64, muestras: 1 } };
+  const lejos = { nivel: 'lejos' as const, col: -1, fila: 0, yMin: cuesta(-64, 0), paso: 1 };
+  const cerca = { nivel: 'cerca' as const, col: -1, fila: 2, yMin: 0, paso: 1 };
+  const relieve = new Relieve({ id: '', nombre: '', origen: { este: 0, norte: 0, altitud: 0 }, niveles, trozos: [lejos, cerca], fuentes: [] });
+  relieve.guardar(lejos, Uint16Array.from({ length: 17 ** 2 }, (_, k) => (k % 17) * 4 + Math.floor(k / 17) * 8));
+
+  const malla = relieve.crearMalla(cerca, new MeshBasicMaterial(), 'lejos');
+  const { position, uv } = malla.geometry.attributes;
+  expect(position.count).toBe((4 + 3) ** 2);
+  const centro = 3 * 7 + 3;
+  expect(position.getY(centro)).toBeCloseTo(cuesta(-8, 40), 3);
+  expect([uv.getX(centro), uv.getY(centro)]).toEqual([1 - 8 / 64, 40 / 64]);
 });

@@ -6,6 +6,6 @@
 import { PerspectiveCamera } from 'three';
 
 export function crearCamara(aspecto: number): PerspectiveCamera {
-  // 15 km de alcance: el relieve lejano llega a unos 10 km del centro, y en diagonal a más.
-  return new PerspectiveCamera(60, aspecto, 0.1, 15_000);
+  // 55 km de alcance: desde un borde del mapa hasta la esquina contraria del horizonte.
+  return new PerspectiveCamera(60, aspecto, 0.1, 55_000);
 }

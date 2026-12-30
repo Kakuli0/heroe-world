@@ -165,7 +165,7 @@ def main(id_zona):
         parte = np.bincount(malla.ravel(), minlength=12) / malla.size
         print(nivel, ", ".join(f"{nombres[i]} {parte[i]:.1%}" for i in np.argsort(-parte) if parte[i]))
     cubierto = sum(shapely.area(shapely.clip_by_rect(formas, *(s * zona["radioLejano"] for s in (-1, -1, 1, 1))))) / (2 * zona["radioLejano"]) ** 2
-    print(f"{len(mapa['trozos'])} imágenes, {peso / 1e6:.1f} MB; el SIGPAC cubre el {cubierto:.0%} de lo lejano, el resto queda como cultivo")
+    print(f"{len(list(destino.glob('suelo/*/*.png')))} imágenes, {peso / 1e6:.1f} MB; el SIGPAC cubre el {cubierto:.0%} de lo lejano, el resto queda como cultivo")
 
 
 if __name__ == "__main__":

@@ -24,12 +24,13 @@ RAIZ = Path(__file__).resolve().parent.parent
 PASO = 0.01
 MEDIO_MUNDO = 20037508.342789244
 PIXELES = 512
-# Se promedian bloques de 4 x 4 píxeles: el nivel 17 (0,47 m) queda a 1,9 m y el 13 a 30 m,
-# casi lo mismo que la separación entre puntos de cada nivel del juego.
+# Se promedian bloques de 4 x 4 píxeles: el nivel 17 (0,47 m) queda a 1,9 m, el 13 a 30 m y el 10 a 240 m,
+# parecido a la separación entre puntos de cada nivel del juego.
 REDUCCION = 4
 NIVELES = {
     "cerca": {"lado": 256, "muestras": 128, "zoom": 17},
     "lejos": {"lado": 2048, "muestras": 64, "zoom": 13},
+    "horizonte": {"lado": 10240, "muestras": 32, "zoom": 10},
 }
 
 
@@ -87,10 +88,13 @@ def main(id_zona):
     este, norte = Transformer.from_crs(4326, 25830, always_xy=True).transform(centro["longitud"], centro["latitud"])
     este, norte = round(este), round(norte)
 
+    radios = {"cerca": zona["radioDetalle"], "lejos": zona["radioLejano"], "horizonte": zona["radioHorizonte"]}
+    assert radios["cerca"] % NIVELES["lejos"]["lado"] == 0, "el detalle no llena trozos lejanos enteros"
+    assert radios["lejos"] % NIVELES["horizonte"]["lado"] == 0, "lo lejano no llena trozos del horizonte enteros"
     mallas = {}
-    for nombre, radio in (("cerca", zona["radioDetalle"]), ("lejos", zona["radioLejano"])):
+    for nombre, radio in radios.items():
         nivel = NIVELES[nombre]
-        assert radio % NIVELES["lejos"]["lado"] == 0, f"el radio {radio} no es múltiplo del lado lejano"
+        assert radio % nivel["lado"] == 0, f"el radio {radio} no es múltiplo del lado de {nombre}"
         eje = np.arange(-radio, radio + 1, nivel["lado"] // nivel["muestras"], dtype=float)
         x, z = np.meshgrid(eje, eje)
         mallas[nombre] = alturas(originales, nivel["zoom"], este + x, norte - z)
@@ -101,7 +105,7 @@ def main(id_zona):
     shutil.rmtree(destino / "relieve", ignore_errors=True)
     trozos = []
     peso = 0
-    for nombre, radio in (("cerca", zona["radioDetalle"]), ("lejos", zona["radioLejano"])):
+    for nombre, radio in radios.items():
         lado, muestras = NIVELES[nombre]["lado"], NIVELES[nombre]["muestras"]
         # En centésimas enteras desde aquí: el borde que comparten dos trozos es el mismo número.
         malla = np.rint((mallas[nombre] - altitud) / PASO).astype(np.int64)
@@ -109,7 +113,8 @@ def main(id_zona):
         n = radio // lado
         for fila in range(-n, n):
             for col in range(-n, n):
-                if nombre == "lejos" and max(abs(col * lado + lado / 2), abs(fila * lado + lado / 2)) < zona["radioDetalle"]:
+                # Lo lejano sí cubre el centro: es lo que se ve hasta que llega el detalle.
+                if nombre == "horizonte" and max(abs(col * lado + lado / 2), abs(fila * lado + lado / 2)) < radios["lejos"]:
                     continue
                 f, c = (fila + n) * muestras, (col + n) * muestras
                 trozo = malla[f : f + muestras + 1, c : c + muestras + 1]
@@ -144,20 +149,22 @@ def main(id_zona):
             assert (trozo[:, -1] == vecino[:, 0]).all(), f"grieta al este de {nivel} {col},{fila}"
         if (vecino := leidos.get((nivel, col, fila + 1))) is not None:
             assert (trozo[-1] == vecino[0]).all(), f"grieta al sur de {nivel} {col},{fila}"
-    esperados = (2 * zona["radioDetalle"] // 256) ** 2 + ((2 * zona["radioLejano"]) ** 2 - (2 * zona["radioDetalle"]) ** 2) // 2048**2
+    esperados = sum((2 * radio // NIVELES[k]["lado"]) ** 2 for k, radio in radios.items())
+    esperados -= (2 * radios["lejos"] // NIVELES["horizonte"]["lado"]) ** 2
     assert len(trozos) == esperados, f"{len(trozos)} trozos y se esperaban {esperados}"
 
-    # Los dos niveles salen de descargas distintas: si no coinciden en la zona común, uno está desplazado.
-    salto = NIVELES["lejos"]["lado"] // NIVELES["lejos"]["muestras"]
-    n = (zona["radioLejano"] - zona["radioDetalle"]) // salto
-    diferencia = mallas["lejos"][n:-n, n:-n] - mallas["cerca"][:: salto // 2, :: salto // 2]
-    assert abs(diferencia.mean()) < 0.5 and diferencia.std() < 2, f"los niveles no encajan: {diferencia.std():.2f} m"
+    # Cada nivel sale de una descarga distinta: si no coinciden en la zona común, uno está desplazado.
+    for fino, grueso, tope in (("cerca", "lejos", 2), ("lejos", "horizonte", 8)):
+        paso_fino, paso_grueso = (NIVELES[k]["lado"] // NIVELES[k]["muestras"] for k in (fino, grueso))
+        n = (radios[grueso] - radios[fino]) // paso_grueso
+        diferencia = mallas[grueso][n:-n, n:-n] - mallas[fino][:: paso_grueso // paso_fino, :: paso_grueso // paso_fino]
+        print(f"diferencia {fino}-{grueso}: media {diferencia.mean():.2f} m, desviación {diferencia.std():.2f} m")
+        assert abs(diferencia.mean()) < 0.5 and diferencia.std() < tope, f"{fino} y {grueso} no encajan"
 
     print(f"origen {este} este, {norte} norte, {altitud} m")
     print(f"{len(trozos)} trozos, {peso / 1e6:.1f} MB, bordes iguales")
     for nombre, malla in mallas.items():
         print(f"{nombre}: de {malla.min():.1f} a {malla.max():.1f} m")
-    print(f"diferencia entre niveles: media {diferencia.mean():.2f} m, desviación {diferencia.std():.2f} m")
 
 
 if __name__ == "__main__":
