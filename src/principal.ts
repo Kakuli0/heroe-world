@@ -1,13 +1,13 @@
 /**
  * @author Alonso Coronado Alcalde
  *
- * Arranque del juego. El aspecto sale de las muestras hasta que se elija el estilo (paso 1.4).
+ * Arranque del juego. Las casas y el campo son una muestra hasta que lleguen los de verdad (paso 1.5).
  */
 import { MeshBasicMaterial, Scene, Timer, WebGLRenderer } from 'three';
 import { crearCamara } from './mapa/camara';
 import { CamaraLibre } from './mapa/camara-libre';
 import { cargarRelieve } from './mapa/relieve';
-import { crearMuestras } from './muestras/muestras';
+import { crearMuestra } from './muestras/muestra';
 
 const panel = document.querySelector<HTMLElement>('#panel')!;
 
@@ -28,7 +28,7 @@ async function arrancar(): Promise<void> {
 
   const libre = new CamaraLibre(camara, relieve);
   libre.conectar(pintor.domElement);
-  const describirMuestra = await crearMuestras(escena, terreno, relieve, camara, libre);
+  const moverSombra = await crearMuestra(escena, terreno, relieve, camara, libre);
 
   function ajustarTamano(): void {
     camara.aspect = innerWidth / innerHeight;
@@ -46,16 +46,16 @@ async function arrancar(): Promise<void> {
     // Con un tope: si la imagen se para un segundo, la cámara no pega un salto de cientos de metros.
     libre.mover(Math.min(reloj.getDelta(), 0.1));
     relieve.ajustarDetalle(terreno, camara.position);
+    moverSombra();
     pintor.render(escena, camara);
 
     const { x, y, z } = camara.position;
     const sobreSuelo = y - relieve.altura(x, z);
     panel.textContent =
-      `${describirMuestra()}\n` +
       `${libre.volando ? 'Volando' : 'A pie'} · ${sobreSuelo.toLocaleString('es', { maximumFractionDigits: sobreSuelo < 10 ? 1 : 0 })} m sobre el suelo` +
       ` · altitud ${(y + relieve.mapa.origen.altitud).toFixed(0)} m\n` +
       'Clic o arrastrar: mirar · WASD o flechas: moverse · F: volar o andar\n' +
-      'Espacio y C: subir y bajar · Mayúsculas: más rápido · Esc: soltar el ratón';
+      'Espacio y C: subir y bajar · Mayúsculas: más rápido · V: calle o aire · Esc: soltar el ratón';
   });
 }
 

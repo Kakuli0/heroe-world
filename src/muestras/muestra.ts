@@ -1,7 +1,7 @@
 /**
  * @author Alonso Coronado Alcalde
  *
- * Paso 1.4: la misma escena en cómic (tecla 1) y en maqueta (tecla 2). De usar y tirar: se borra al elegir.
+ * Estilo cómic sobre una calle de muestra. La escena es provisional: la sustituyen los edificios de verdad (paso 1.5).
  */
 import {
   BackSide,
@@ -20,7 +20,6 @@ import {
   Matrix4,
   Mesh,
   MeshBasicMaterial,
-  MeshStandardMaterial,
   MeshToonMaterial,
   RedFormat,
   SRGBColorSpace,
@@ -57,27 +56,6 @@ interface Muestra {
   rumbo: number;
 }
 
-interface Estilo {
-  nombre: string;
-  cielo: number;
-  sol: [color: number, fuerza: number];
-  ambiente: [cielo: number, suelo: number, fuerza: number];
-  sombraSuave: number;
-  contornos: boolean;
-  material: (color: number) => MeshToonMaterial | MeshStandardMaterial;
-  cal: number;
-  hueco: string;
-  granito: string;
-  teja: number;
-  piedra: number;
-  olivo: number;
-  calle: string;
-  tierra: string;
-  agua: string;
-  labor: string;
-  usos: Record<string, string>;
-}
-
 const dosTonos = new DataTexture(new Uint8Array([120, 255]), 2, 1, RedFormat);
 dosTonos.needsUpdate = true;
 
@@ -93,48 +71,36 @@ const tonosCampo = new DataTexture(
 );
 tonosCampo.needsUpdate = true;
 
-const ESTILOS: Estilo[] = [
-  {
-    nombre: 'Cómic',
-    cielo: 0x7cc7f2,
-    sol: [0xffffff, 2.6],
-    ambiente: [0xffffff, 0xffffff, 1.1],
-    sombraSuave: 0.5,
-    contornos: true,
-    material: (color) => new MeshToonMaterial({ color, gradientMap: dosTonos, side: DoubleSide }),
-    cal: 0xffffff,
-    hueco: '#3b4a63',
-    granito: '#9a9aa6',
-    teja: 0xe0683a,
-    piedra: 0xb9b2a6,
-    olivo: 0x6f9a4a,
-    calle: '#b9b4b0',
-    tierra: '#dcb878',
-    agua: '#3f9fe0',
-    labor: '#dcc283',
-    usos: { OV: '#cbb06c', VO: '#cbb06c', OF: '#cbb06c', PS: '#b9bf72', PR: '#a6b868', PA: '#a6b868', FO: '#79a850', ZU: '#d9cbb2', ED: '#d9cbb2', IM: '#d8c49a', CA: '#c4bcb0', AG: '#9dbb62' },
-  },
-  {
-    nombre: 'Maqueta',
-    cielo: 0xe9dfcf,
-    sol: [0xffdfb0, 3.4],
-    ambiente: [0xdfe6f2, 0xb89a78, 1.5],
-    sombraSuave: 5,
-    contornos: false,
-    material: (color) => new MeshStandardMaterial({ color, roughness: 0.95, side: DoubleSide }),
-    cal: 0xf3ebdd,
-    hueco: '#8a705a',
-    granito: '#c9bda9',
-    teja: 0xc27a55,
-    piedra: 0xc2b49b,
-    olivo: 0x8c9a6c,
-    calle: '#cbbfae',
-    tierra: '#d6c09a',
-    agua: '#8fb4bd',
-    labor: '#dcc48f',
-    usos: { OV: '#cbb98a', VO: '#cbb98a', OF: '#cbb98a', PS: '#c0bd86', PR: '#b4b780', PA: '#b4b780', FO: '#98a573', ZU: '#d8cab4', ED: '#d8cab4', IM: '#d3c2a0', CA: '#c9bda9', AG: '#a9b388' },
-  },
-];
+const TINTA = 0x2a2433;
+const CIELO = 0x7cc7f2;
+const CAL = 0xffffff;
+const HUECO = '#3b4a63';
+const GRANITO = '#9a9aa6';
+const TEJA = 0xe0683a;
+const PIEDRA = 0xb9b2a6;
+const OLIVO = 0x6f9a4a;
+const CALLE = '#b9b4b0';
+const TIERRA = '#dcb878';
+const AGUA = '#3f9fe0';
+const LABOR = '#dcc283';
+/** Por código de uso del SIGPAC; lo que no esté aquí se pinta como tierra de labor. */
+const USOS: Record<string, string> = {
+  OV: '#cbb06c',
+  VO: '#cbb06c',
+  OF: '#cbb06c',
+  PS: '#b9bf72',
+  PR: '#a6b868',
+  PA: '#a6b868',
+  FO: '#79a850',
+  ZU: '#d9cbb2',
+  ED: '#d9cbb2',
+  IM: '#d8c49a',
+  CA: '#c4bcb0',
+  AG: '#9dbb62',
+};
+
+const colorear = (color: number | string, gradientMap = dosTonos): MeshToonMaterial =>
+  new MeshToonMaterial({ color, gradientMap, side: DoubleSide });
 
 /** Paredes, tejado y aristas de muchas piezas en una sola geometría cada cosa. */
 function levantar(piezas: Pieza[]) {
@@ -170,10 +136,10 @@ function levantar(piezas: Pieza[]) {
 }
 
 /** Puertas, ventanas y zócalo inventados, pintados sobre la pared. */
-function conHuecos<M extends Material>(material: M, { hueco, granito }: Estilo): M {
+function conHuecos(material: Material): Material {
   material.onBeforeCompile = (programa) => {
-    programa.uniforms.uHueco = { value: new Color(hueco) };
-    programa.uniforms.uGranito = { value: new Color(granito) };
+    programa.uniforms.uHueco = { value: new Color(HUECO) };
+    programa.uniforms.uGranito = { value: new Color(GRANITO) };
     programa.vertexShader = programa.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec3 fachada;\nvarying vec3 vFachada;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFachada = fachada;');
@@ -198,7 +164,7 @@ function conHuecos<M extends Material>(material: M, { hueco, granito }: Estilo):
 }
 
 /** El campo y las calles, pintados en un lienzo que se extiende sobre el terreno. */
-function pintarSuelo(muestra: Muestra, estilo: Estilo): CanvasTexture {
+function pintarSuelo(muestra: Muestra): CanvasTexture {
   const lienzo = document.createElement('canvas');
   lienzo.width = lienzo.height = 4096;
   const c = lienzo.getContext('2d')!;
@@ -211,14 +177,14 @@ function pintarSuelo(muestra: Muestra, estilo: Estilo): CanvasTexture {
     for (const [x, z] of puntos) c.lineTo(x, z);
   };
 
-  c.fillStyle = estilo.labor;
+  c.fillStyle = LABOR;
   c.fillRect(muestra.centro[0] - muestra.lado, muestra.centro[1] - muestra.lado, 2 * muestra.lado, 2 * muestra.lado);
   for (const { uso, contorno } of muestra.campo) {
     trazar(contorno);
     c.closePath();
-    c.fillStyle = estilo.usos[uso] ?? estilo.labor;
+    c.fillStyle = USOS[uso] ?? LABOR;
     c.fill();
-    if (estilo.contornos && uso !== 'ZU') {
+    if (uso !== 'ZU') {
       c.strokeStyle = 'rgb(60 50 30 / 0.35)';
       c.lineWidth = 0.5;
       c.stroke();
@@ -226,13 +192,13 @@ function pintarSuelo(muestra: Muestra, estilo: Estilo): CanvasTexture {
   }
   for (const puntos of muestra.agua) {
     trazar(puntos);
-    c.strokeStyle = estilo.agua;
+    c.strokeStyle = AGUA;
     c.lineWidth = 4;
     c.stroke();
   }
   for (const { tierra, ancho, puntos } of muestra.vias) {
     trazar(puntos);
-    c.strokeStyle = tierra ? estilo.tierra : estilo.calle;
+    c.strokeStyle = tierra ? TIERRA : CALLE;
     c.lineWidth = ancho;
     c.stroke();
   }
@@ -242,11 +208,10 @@ function pintarSuelo(muestra: Muestra, estilo: Estilo): CanvasTexture {
   return textura;
 }
 
-function crearSuelo(muestra: Muestra, estilo: Estilo): Material {
-  const material = estilo.material(new Color(estilo.labor).getHex());
-  if (material instanceof MeshToonMaterial) material.gradientMap = tonosCampo;
+function crearSuelo(muestra: Muestra): Material {
+  const material = colorear(LABOR, tonosCampo);
   material.onBeforeCompile = (programa) => {
-    programa.uniforms.uSuelo = { value: pintarSuelo(muestra, estilo) };
+    programa.uniforms.uSuelo = { value: pintarSuelo(muestra) };
     programa.uniforms.uZona = { value: new Vector4(...muestra.centro, muestra.lado, 0) };
     programa.vertexShader = programa.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vPlano;')
@@ -264,38 +229,36 @@ function crearSuelo(muestra: Muestra, estilo: Estilo): Material {
   return material;
 }
 
-export async function crearMuestras(
+export async function crearMuestra(
   escena: Scene,
   terreno: Group,
   relieve: Relieve,
   camara: PerspectiveCamera,
   libre: CamaraLibre,
-): Promise<() => string> {
+): Promise<() => void> {
   const respuesta = await fetch(`${DIRECCION_MAPAS}${relieve.mapa.id}/muestra.json`);
   const muestra = (await respuesta.json()) as Muestra;
 
-  let actual = 0;
   const casas = levantar(muestra.casas);
   const castillo = levantar(muestra.castillo);
-  const muros = new Mesh(casas.paredes);
-  const tejados = new Mesh(casas.tejado);
-  const torres = new Mesh(castillo.paredes);
-  const almenas = new Mesh(castillo.tejado);
-  const tinta = 0x2a2433;
+  const muros = new Mesh(casas.paredes, conHuecos(colorear(CAL)));
+  const tejados = new Mesh(casas.tejado, colorear(TEJA));
+  const torres = new Mesh(castillo.paredes, colorear(PIEDRA));
+  const almenas = new Mesh(castillo.tejado, torres.material);
   const contornos = [
-    new LineSegments2(casas.aristas, new LineMaterial({ color: tinta, worldUnits: true, linewidth: 0.07 })),
-    new LineSegments2(castillo.aristas, new LineMaterial({ color: tinta, worldUnits: true, linewidth: 0.7 })),
+    new LineSegments2(casas.aristas, new LineMaterial({ color: TINTA, worldUnits: true, linewidth: 0.07 })),
+    new LineSegments2(castillo.aristas, new LineMaterial({ color: TINTA, worldUnits: true, linewidth: 0.7 })),
   ];
 
   const copa = new IcosahedronGeometry(1.9, 1);
-  const olivos = new InstancedMesh(copa, undefined, muestra.olivos.length);
-  const bordeOlivos = new InstancedMesh(copa, new MeshBasicMaterial({ color: tinta, side: BackSide }), muestra.olivos.length);
+  const olivos = new InstancedMesh(copa, colorear(OLIVO), muestra.olivos.length);
+  const bordeOlivos = new InstancedMesh(copa, new MeshBasicMaterial({ color: TINTA, side: BackSide }), muestra.olivos.length);
   muestra.olivos.forEach(([x, y, z], i) => {
     olivos.setMatrixAt(i, new Matrix4().makeTranslation(x, y + 1.6, z));
     bordeOlivos.setMatrixAt(i, new Matrix4().makeScale(1.08, 1.08, 1.08).setPosition(x, y + 1.6, z));
   });
 
-  const sol = new DirectionalLight();
+  const sol = new DirectionalLight(0xffffff, 2.6);
   sol.castShadow = true;
   sol.shadow.mapSize.set(4096, 4096);
   // A pie se reparte la misma sombra en menos metros: así sale nítida de cerca.
@@ -306,44 +269,24 @@ export async function crearMuestras(
     const y = relieve.altura(MathUtils.clamp(x, -relieve.radio, relieve.radio), MathUtils.clamp(z, -relieve.radio, relieve.radio)) || 0;
     sol.target.position.set(x, y, z);
     sol.position.set(x - 600, y + 450, z + 400);
-    sol.shadow.radius = libre.volando ? 1 : ESTILOS[actual].sombraSuave;
+    sol.shadow.radius = libre.volando ? 1 : 0.5;
     sol.shadow.normalBias = libre.volando ? 0.5 : 0.12;
     if (sol.shadow.camera.right === medio) return;
     Object.assign(sol.shadow.camera, { left: -medio, right: medio, top: medio, bottom: -medio, near: 100, far: 1600 });
     sol.shadow.camera.updateProjectionMatrix();
   }
-  const ambiente = new HemisphereLight();
+  const ambiente = new HemisphereLight(0xffffff, 0xffffff, 1.1);
 
   for (const objeto of [muros, tejados, torres, almenas, olivos]) objeto.castShadow = objeto.receiveShadow = true;
-  for (const trozo of terreno.children) trozo.receiveShadow = true;
+  const suelo = crearSuelo(muestra);
+  for (const trozo of terreno.children as Mesh[]) {
+    trozo.material = suelo;
+    trozo.receiveShadow = true;
+  }
   escena.add(muros, tejados, torres, almenas, olivos, bordeOlivos, ...contornos, sol, sol.target, ambiente);
 
-  const materiales = ESTILOS.map((estilo) => ({
-    muros: conHuecos(estilo.material(estilo.cal), estilo),
-    tejados: estilo.material(estilo.teja),
-    piedra: estilo.material(estilo.piedra),
-    olivo: estilo.material(estilo.olivo),
-    suelo: crearSuelo(muestra, estilo),
-  }));
-
-  function aplicar(numero: number): void {
-    actual = numero;
-    const estilo = ESTILOS[numero];
-    const material = materiales[numero];
-    muros.material = material.muros;
-    tejados.material = material.tejados;
-    torres.material = almenas.material = material.piedra;
-    olivos.material = material.olivo;
-    for (const trozo of terreno.children as Mesh[]) trozo.material = material.suelo;
-    for (const objeto of [bordeOlivos, ...contornos]) objeto.visible = estilo.contornos;
-    escena.background = new Color(estilo.cielo);
-    escena.fog = new Fog(estilo.cielo, 1_000, 10_000);
-    sol.color.set(estilo.sol[0]);
-    sol.intensity = estilo.sol[1];
-    ambiente.color.set(estilo.ambiente[0]);
-    ambiente.groundColor.set(estilo.ambiente[1]);
-    ambiente.intensity = estilo.ambiente[2];
-  }
+  escena.background = new Color(CIELO);
+  escena.fog = new Fog(CIELO, 1_000, 10_000);
 
   let desdeElAire = false;
   function colocar(): void {
@@ -357,17 +300,10 @@ export async function crearMuestras(
   }
 
   addEventListener('keydown', (evento) => {
-    if (evento.code === 'Digit1' || evento.code === 'Numpad1') aplicar(0);
-    if (evento.code === 'Digit2' || evento.code === 'Numpad2') aplicar(1);
-    if (evento.code === 'KeyV') {
-      desdeElAire = !desdeElAire;
-      colocar();
-    }
+    if (evento.code !== 'KeyV') return;
+    desdeElAire = !desdeElAire;
+    colocar();
   });
-  aplicar(0);
   colocar();
-  return () => {
-    moverSombra();
-    return `${ESTILOS[actual].nombre} · 1: cómic · 2: maqueta · V: ver desde la calle o desde el aire`;
-  };
+  return moverSombra;
 }
