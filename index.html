@@ -6,11 +6,17 @@
     <link rel="icon" href="data:," />
     <title>Héroe</title>
     <style>
-      body { margin: 0; overflow: hidden; }
+      body { margin: 0; overflow: hidden; background: #b4d0e6; }
       canvas { display: block; }
+      #panel {
+        position: fixed; left: 12px; bottom: 12px; margin: 0; padding: 8px 12px;
+        font: 14px/1.5 system-ui, sans-serif; white-space: pre-line; pointer-events: none;
+        color: #fff; background: rgb(0 0 0 / 0.6); border-radius: 6px;
+      }
     </style>
   </head>
   <body>
+    <p id="panel">Cargando el mapa…</p>
     <script type="module" src="/src/principal.ts"></script>
   </body>
 </html>
