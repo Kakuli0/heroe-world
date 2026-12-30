@@ -1,0 +1,24 @@
+{
+  "name": "heroe-world",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "dev": "vite",
+    "tipos": "tsc",
+    "pruebas": "vitest run",
+    "build": "vite build --base=./",
+    "comprobar": "npm run tipos && npm run pruebas && npm run build"
+  },
+  "dependencies": {
+    "three": "0.188.0"
+  },
+  "devDependencies": {
+    "@types/three": "0.188.0",
+    "typescript": "7.1.2",
+    "vite": "8.4.6",
+    "vitest": "5.1.2"
+  }
+}
