@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.env*
+
+# Descargas en bruto: pesan mucho y se vuelven a bajar con los scripts
+datos/originales/
+
+# Fotos de referencia y copias de seguridad de Blender
+hitos/referencias/
+*.blend1

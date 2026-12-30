@@ -1,0 +1,9 @@
+* text=auto eol=lf
+
+# Windows estropea estos archivos si git los trata como texto
+*.bin binary
+*.glb binary
+*.png binary
+*.webp binary
+*.pmtiles binary
+*.laz binary
