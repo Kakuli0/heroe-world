@@ -24,7 +24,7 @@ export interface DatosMapa {
   fuentes: string[];
 }
 
-const DIRECCION_MAPAS = `${import.meta.env.BASE_URL}mapas/`;
+export const DIRECCION_MAPAS = `${import.meta.env.BASE_URL}mapas/`;
 const REDUCCION_MAXIMA = 3;
 
 async function pedir(ruta: string): Promise<Response> {
