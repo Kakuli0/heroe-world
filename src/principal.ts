@@ -1,13 +1,14 @@
 /**
  * @author Alonso Coronado Alcalde
  *
- * Arranque del juego. El campo es una muestra hasta que llegue el de verdad (paso 1.6).
+ * Arranque del juego.
  */
 import { MeshBasicMaterial, Scene, Timer, WebGLRenderer } from 'three';
 import { crearCamara } from './mapa/camara';
 import { CamaraLibre } from './mapa/camara-libre';
 import { crearEdificios, type Edificio } from './mapa/edificios';
 import { cargarRelieve, pedir } from './mapa/relieve';
+import { vestirTerreno } from './mapa/suelo';
 import { crearMuestra } from './muestras/muestra';
 
 const panel = document.querySelector<HTMLElement>('#panel')!;
@@ -18,6 +19,7 @@ async function arrancar(): Promise<void> {
 
   const escena = new Scene();
   const terreno = relieve.crearMallas(new MeshBasicMaterial());
+  await vestirTerreno(terreno, relieve.mapa.id);
   escena.add(terreno);
 
   const edificios = (await (await pedir(`${relieve.mapa.id}/edificios.json`)).json()) as Edificio[];
@@ -32,7 +34,7 @@ async function arrancar(): Promise<void> {
 
   const libre = new CamaraLibre(camara, relieve);
   libre.conectar(pintor.domElement);
-  const moverSombra = await crearMuestra(escena, terreno, relieve, camara, libre);
+  const moverSombra = await crearMuestra(escena, relieve, camara, libre);
 
   function ajustarTamano(): void {
     camara.aspect = innerWidth / innerHeight;

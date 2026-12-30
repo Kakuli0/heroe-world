@@ -52,6 +52,7 @@ export class Relieve {
   readonly mapa: DatosMapa;
   private readonly trozos = new Map<string, { datos: DatosTrozo; valores: Uint16Array }>();
   private readonly indices = new Map<string, BufferAttribute>();
+  private readonly uvs = new Map<number, BufferAttribute>();
 
   constructor(mapa: DatosMapa, valores: Uint16Array[]) {
     this.mapa = mapa;
@@ -97,7 +98,7 @@ export class Relieve {
       const { lado, muestras } = this.mapa.niveles[datos.nivel];
       const malla = new Mesh(this.crearGeometria(datos, valores), material);
       malla.position.set(datos.col * lado, 0, datos.fila * lado);
-      malla.userData = { lado, muestras };
+      malla.userData = { ...datos, lado, muestras };
       grupo.add(malla);
     }
     return grupo;
@@ -159,9 +160,23 @@ export class Relieve {
     const geometria = new BufferGeometry();
     geometria.setAttribute('position', new BufferAttribute(posiciones, 3));
     geometria.setAttribute('normal', new BufferAttribute(normales, 3));
+    geometria.setAttribute('uv', this.uv(muestras));
     geometria.setIndex(this.indice(muestras, 1));
     geometria.computeBoundingSphere();
     return geometria;
+  }
+
+  /** Sitio de cada punto en la imagen del suelo, con el norte en la primera fila. Lo comparten todos los trozos iguales. */
+  private uv(muestras: number): BufferAttribute {
+    let uv = this.uvs.get(muestras);
+    if (!uv) {
+      const ancho = muestras + 3;
+      const enImagen = (a: number): number => Math.min(Math.max(a - 1, 0), muestras) / muestras;
+      const valores = Array.from({ length: ancho * ancho }, (_, k) => [enImagen(k % ancho), enImagen(Math.floor(k / ancho))]);
+      uv = new BufferAttribute(new Float32Array(valores.flat()), 2);
+      this.uvs.set(muestras, uv);
+    }
+    return uv;
   }
 
   /** Triángulos de un trozo cogiendo uno de cada `salto` puntos. Los comparten todos los trozos iguales. */
