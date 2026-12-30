@@ -24,10 +24,10 @@ export interface DatosMapa {
   fuentes: string[];
 }
 
-export const DIRECCION_MAPAS = `${import.meta.env.BASE_URL}mapas/`;
+const DIRECCION_MAPAS = `${import.meta.env.BASE_URL}mapas/`;
 const REDUCCION_MAXIMA = 3;
 
-async function pedir(ruta: string): Promise<Response> {
+export async function pedir(ruta: string): Promise<Response> {
   const respuesta = await fetch(DIRECCION_MAPAS + ruta);
   if (!respuesta.ok) throw new Error(`No se ha podido leer ${ruta} (${respuesta.status})`);
   return respuesta;

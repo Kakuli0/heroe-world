@@ -1,53 +1,39 @@
 /**
  * @author Alonso Coronado Alcalde
  *
- * Estilo cómic sobre una calle de muestra. La escena es provisional: la sustituyen los edificios de verdad (paso 1.5).
+ * Provisional: el campo y las calles de un kilómetro (hasta el paso 1.6), el castillo como bloque (hasta el 2.2) y la luz.
  */
 import {
   BackSide,
-  BufferAttribute,
-  BufferGeometry,
   CanvasTexture,
   Color,
   DataTexture,
   DirectionalLight,
-  DoubleSide,
   Fog,
   HemisphereLight,
   IcosahedronGeometry,
   InstancedMesh,
   MathUtils,
   Matrix4,
-  Mesh,
   MeshBasicMaterial,
-  MeshToonMaterial,
   RedFormat,
   SRGBColorSpace,
-  ShapeUtils,
-  Vector2,
   Vector4,
   type Group,
   type Material,
+  type Mesh,
   type PerspectiveCamera,
   type Scene,
 } from 'three';
-import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
-import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
-import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { ALTURA_OJOS, type CamaraLibre } from '../mapa/camara-libre';
-import { DIRECCION_MAPAS, type Relieve } from '../mapa/relieve';
-
-interface Pieza {
-  contorno: [x: number, y: number, z: number][];
-  base: number;
-  plantas: number;
-}
+import { crearEdificios, type Edificio } from '../mapa/edificios';
+import { PIEDRA, TINTA, colorear } from '../mapa/estilo';
+import { pedir, type Relieve } from '../mapa/relieve';
 
 interface Muestra {
   centro: [number, number];
   lado: number;
-  casas: Pieza[];
-  castillo: Pieza[];
+  castillo: Edificio[];
   olivos: [number, number, number][];
   campo: { uso: string; contorno: [number, number][] }[];
   vias: { tierra: boolean; ancho: number; puntos: [number, number][] }[];
@@ -55,9 +41,6 @@ interface Muestra {
   ojo: [number, number];
   rumbo: number;
 }
-
-const dosTonos = new DataTexture(new Uint8Array([120, 255]), 2, 1, RedFormat);
-dosTonos.needsUpdate = true;
 
 // Las lomas son tan suaves que con dos tonos no se ven: el campo lleva cuatro, repartidos alrededor de la luz que recibe el llano.
 const tonosCampo = new DataTexture(
@@ -71,13 +54,7 @@ const tonosCampo = new DataTexture(
 );
 tonosCampo.needsUpdate = true;
 
-const TINTA = 0x2a2433;
 const CIELO = 0x7cc7f2;
-const CAL = 0xffffff;
-const HUECO = '#3b4a63';
-const GRANITO = '#9a9aa6';
-const TEJA = 0xe0683a;
-const PIEDRA = 0xb9b2a6;
 const OLIVO = 0x6f9a4a;
 const CALLE = '#b9b4b0';
 const TIERRA = '#dcb878';
@@ -98,70 +75,6 @@ const USOS: Record<string, string> = {
   CA: '#c4bcb0',
   AG: '#9dbb62',
 };
-
-const colorear = (color: number | string, gradientMap = dosTonos): MeshToonMaterial =>
-  new MeshToonMaterial({ color, gradientMap, side: DoubleSide });
-
-/** Paredes, tejado y aristas de muchas piezas en una sola geometría cada cosa. */
-function levantar(piezas: Pieza[]) {
-  const muros: number[] = [];
-  const fachada: number[] = [];
-  const tejado: number[] = [];
-  const aristas: number[] = [];
-  for (const { contorno, base, plantas } of piezas) {
-    // Las caras tienen que mirar hacia fuera: si no, la sombra se calcula al revés y se tapan solas.
-    if (ShapeUtils.area(contorno.map(([x, , z]) => new Vector2(x, z))) > 0) contorno.reverse();
-    contorno.forEach(([x0, y0, z0], i) => {
-      const [x1, y1, z1] = contorno[(i + 1) % contorno.length];
-      const largo = Math.hypot(x1 - x0, z1 - z0);
-      const huecos = Math.max(Math.round(largo / 3), 1);
-      const pisos = largo > 2.2 ? plantas : 0;
-      muros.push(x0, base, z0, x1, base, z1, x1, y1, z1, x0, base, z0, x1, y1, z1, x0, y0, z0);
-      const [a, b] = [(y0 - base) / 3, (y1 - base) / 3];
-      for (const [u, v] of [[0, 0], [huecos, 0], [huecos, b], [0, 0], [huecos, b], [0, a]]) fachada.push(u, v, pisos);
-      aristas.push(x0, y0, z0, x1, y1, z1, x0, base, z0, x0, y0, z0);
-    });
-    const plano = contorno.map(([x, , z]) => new Vector2(x, z));
-    for (const triangulo of ShapeUtils.triangulateShape(plano, [])) for (const i of triangulo.reverse()) tejado.push(...contorno[i]);
-  }
-  const geometria = (posiciones: number[]): BufferGeometry => {
-    const g = new BufferGeometry();
-    g.setAttribute('position', new BufferAttribute(new Float32Array(posiciones), 3));
-    g.computeVertexNormals();
-    return g;
-  };
-  const paredes = geometria(muros);
-  paredes.setAttribute('fachada', new BufferAttribute(new Float32Array(fachada), 3));
-  return { paredes, tejado: geometria(tejado), aristas: new LineSegmentsGeometry().setPositions(aristas) };
-}
-
-/** Puertas, ventanas y zócalo inventados, pintados sobre la pared. */
-function conHuecos(material: Material): Material {
-  material.onBeforeCompile = (programa) => {
-    programa.uniforms.uHueco = { value: new Color(HUECO) };
-    programa.uniforms.uGranito = { value: new Color(GRANITO) };
-    programa.vertexShader = programa.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec3 fachada;\nvarying vec3 vFachada;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFachada = fachada;');
-    programa.fragmentShader = programa.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vFachada;\nuniform vec3 uHueco;\nuniform vec3 uGranito;')
-      .replace(
-        '#include <color_fragment>',
-        `#include <color_fragment>
-        if (vFachada.z > 0.0) {
-          vec2 celda = fract(vFachada.xy);
-          bool puerta = vFachada.y < 1.0 && mod(floor(vFachada.x), 3.0) == 0.0;
-          vec2 centro = puerta ? vec2(0.5, 0.33) : vec2(0.5, 0.56);
-          vec2 medio = puerta ? vec2(0.19, 0.38) : vec2(0.15, 0.19);
-          vec2 fuera = abs(celda - centro) - medio;
-          if (vFachada.y < 0.22) diffuseColor.rgb = uGranito;
-          if (vFachada.y < vFachada.z && max(fuera.x, fuera.y) < 0.06) diffuseColor.rgb = uGranito;
-          if (vFachada.y < vFachada.z && max(fuera.x, fuera.y) < 0.0) diffuseColor.rgb = uHueco;
-        }`,
-      );
-  };
-  return material;
-}
 
 /** El campo y las calles, pintados en un lienzo que se extiende sobre el terreno. */
 function pintarSuelo(muestra: Muestra): CanvasTexture {
@@ -236,19 +149,7 @@ export async function crearMuestra(
   camara: PerspectiveCamera,
   libre: CamaraLibre,
 ): Promise<() => void> {
-  const respuesta = await fetch(`${DIRECCION_MAPAS}${relieve.mapa.id}/muestra.json`);
-  const muestra = (await respuesta.json()) as Muestra;
-
-  const casas = levantar(muestra.casas);
-  const castillo = levantar(muestra.castillo);
-  const muros = new Mesh(casas.paredes, conHuecos(colorear(CAL)));
-  const tejados = new Mesh(casas.tejado, colorear(TEJA));
-  const torres = new Mesh(castillo.paredes, colorear(PIEDRA));
-  const almenas = new Mesh(castillo.tejado, torres.material);
-  const contornos = [
-    new LineSegments2(casas.aristas, new LineMaterial({ color: TINTA, worldUnits: true, linewidth: 0.07 })),
-    new LineSegments2(castillo.aristas, new LineMaterial({ color: TINTA, worldUnits: true, linewidth: 0.7 })),
-  ];
+  const muestra = (await (await pedir(`${relieve.mapa.id}/muestra.json`)).json()) as Muestra;
 
   const copa = new IcosahedronGeometry(1.9, 1);
   const olivos = new InstancedMesh(copa, colorear(OLIVO), muestra.olivos.length);
@@ -277,13 +178,13 @@ export async function crearMuestra(
   }
   const ambiente = new HemisphereLight(0xffffff, 0xffffff, 1.1);
 
-  for (const objeto of [muros, tejados, torres, almenas, olivos]) objeto.castShadow = objeto.receiveShadow = true;
+  olivos.castShadow = olivos.receiveShadow = true;
   const suelo = crearSuelo(muestra);
   for (const trozo of terreno.children as Mesh[]) {
     trozo.material = suelo;
     trozo.receiveShadow = true;
   }
-  escena.add(muros, tejados, torres, almenas, olivos, bordeOlivos, ...contornos, sol, sol.target, ambiente);
+  escena.add(crearEdificios(muestra.castillo, 0.7, PIEDRA, PIEDRA), olivos, bordeOlivos, sol, sol.target, ambiente);
 
   escena.background = new Color(CIELO);
   escena.fog = new Fog(CIELO, 1_000, 10_000);

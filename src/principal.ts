@@ -1,12 +1,13 @@
 /**
  * @author Alonso Coronado Alcalde
  *
- * Arranque del juego. Las casas y el campo son una muestra hasta que lleguen los de verdad (paso 1.5).
+ * Arranque del juego. El campo es una muestra hasta que llegue el de verdad (paso 1.6).
  */
 import { MeshBasicMaterial, Scene, Timer, WebGLRenderer } from 'three';
 import { crearCamara } from './mapa/camara';
 import { CamaraLibre } from './mapa/camara-libre';
-import { cargarRelieve } from './mapa/relieve';
+import { crearEdificios, type Edificio } from './mapa/edificios';
+import { cargarRelieve, pedir } from './mapa/relieve';
 import { crearMuestra } from './muestras/muestra';
 
 const panel = document.querySelector<HTMLElement>('#panel')!;
@@ -18,6 +19,9 @@ async function arrancar(): Promise<void> {
   const escena = new Scene();
   const terreno = relieve.crearMallas(new MeshBasicMaterial());
   escena.add(terreno);
+
+  const edificios = (await (await pedir(`${relieve.mapa.id}/edificios.json`)).json()) as Edificio[];
+  escena.add(crearEdificios(edificios));
 
   const camara = crearCamara(innerWidth / innerHeight);
 
