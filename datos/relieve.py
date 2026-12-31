@@ -131,7 +131,14 @@ def main(id_zona):
         "origen": {"este": este, "norte": norte, "altitud": altitud},
         "niveles": {k: {"lado": v["lado"], "muestras": v["muestras"]} for k, v in NIVELES.items()},
         "trozos": trozos,
-        "fuentes": ["MDT50 2022-2025 CC-BY 4.0 scne.es"],
+        # Las de todos los scripts: solo este escribe mapa.json.
+        "fuentes": [
+            "MDT50 2022-2025 CC-BY 4.0 scne.es",
+            "Dirección General del Catastro",
+            "Obra derivada de LiDAR-PNOA-cob3 2022-2025 CC-BY 4.0 scne.es",
+            "Fondo Español de Garantía Agraria (FEGA), CC BY 4.0",
+            "© colaboradores de OpenStreetMap, ODbL",
+        ],
     }
     (destino / "mapa.json").write_text(json.dumps(mapa, ensure_ascii=False), encoding="utf8")
     indice = sorted(p.parent.name for p in destino.parent.glob("*/mapa.json"))

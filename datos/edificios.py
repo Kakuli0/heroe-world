@@ -25,7 +25,6 @@ SUELO, EDIFICIO = 2, 6
 PUNTOS_MINIMOS = 5
 MARGEN_TEJADO = 0.3
 ALTO_MINIMO_SIN_PLANTAS = 2
-FUENTES = ["Dirección General del Catastro", "Obra derivada de LiDAR-PNOA-cob3 2022-2025 CC-BY 4.0 scne.es"]
 
 
 def leer_elementos(archivo, final, nombre):
@@ -167,8 +166,6 @@ def main(id_zona):
 
     archivo = destino / "edificios.json"
     archivo.write_text(json.dumps(edificios, separators=(",", ":")), encoding="utf8")
-    mapa["fuentes"] += [f for f in FUENTES if f not in mapa["fuentes"]]
-    (destino / "mapa.json").write_text(json.dumps(mapa, ensure_ascii=False), encoding="utf8")
 
     referencias = {v[0] for v in volumenes}
     escrito = archivo.read_text(encoding="utf8")

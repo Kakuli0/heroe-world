@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.13,<3.14"
-# dependencies = ["numpy==2.6.0", "pillow==13.0.0", "pyogrio==0.13.0", "pyproj==3.8.0", "rasterio==1.5.2", "shapely==2.2.0"]
+# dependencies = ["numpy==2.6.0", "pyogrio==0.13.0", "pyproj==3.8.0", "rasterio==1.5.2", "shapely==2.2.0"]
 # ///
 """
 @author Alonso Coronado Alcalde
@@ -8,6 +8,7 @@
 Suelo de una zona: cultivos del SIGPAC y calles, caminos y agua de OpenStreetMap, en imágenes donde cada píxel es un tipo.
 Antes hay que tener el relieve y los edificios. Uso: uv run datos/suelo.py <zona>
 """
+import gzip
 import json
 import math
 import shutil
@@ -18,7 +19,6 @@ from pathlib import Path
 import numpy as np
 import pyogrio.raw
 import shapely
-from PIL import Image
 from pyproj import Transformer
 from rasterio.features import rasterize
 from rasterio.transform import from_origin
@@ -47,7 +47,6 @@ VIAS = {
 DE_FACHADA_A_FACHADA = {"secondary", "tertiary", "unclassified", "residential", "pedestrian"}
 ANCHO_MAXIMO_CALLE = 14
 ANCHO_ARROYO = 4
-FUENTES = ["Fondo Español de Garantía Agraria (FEGA), CC BY 4.0", "© colaboradores de OpenStreetMap, ODbL"]
 
 
 def a_ejes_del_juego(formas, crs, origen):
@@ -148,11 +147,10 @@ def main(id_zona):
         for trozo in mapa["trozos"]:
             if trozo["nivel"] == nivel:
                 f, c = (int((trozo[k] * lado + radio) / paso) for k in ("fila", "col"))
-                archivo = destino / f"suelo/{nivel}/{trozo['col']}_{trozo['fila']}.png"
-                Image.fromarray(malla[f : f + pixeles, c : c + pixeles]).save(archivo, optimize=True)
+                archivo = destino / f"suelo/{nivel}/{trozo['col']}_{trozo['fila']}.bin"
+                # Sin la fecha dentro: si no, volver a generarlos los cambiaría todos.
+                archivo.write_bytes(gzip.compress(malla[f : f + pixeles, c : c + pixeles].tobytes(), mtime=0))
                 peso += archivo.stat().st_size
-    mapa["fuentes"] += [f for f in FUENTES if f not in mapa["fuentes"]]
-    (destino / "mapa.json").write_text(json.dumps(mapa, ensure_ascii=False), encoding="utf8")
 
     # Si las calles atravesaran las casas, una de las dos fuentes estaría desplazada.
     ejes = shapely.union_all([l for e, l in osm if e.get("highway") == "residential"])
@@ -165,7 +163,7 @@ def main(id_zona):
         parte = np.bincount(malla.ravel(), minlength=12) / malla.size
         print(nivel, ", ".join(f"{nombres[i]} {parte[i]:.1%}" for i in np.argsort(-parte) if parte[i]))
     cubierto = sum(shapely.area(shapely.clip_by_rect(formas, *(s * zona["radioLejano"] for s in (-1, -1, 1, 1))))) / (2 * zona["radioLejano"]) ** 2
-    print(f"{len(list(destino.glob('suelo/*/*.png')))} imágenes, {peso / 1e6:.1f} MB; el SIGPAC cubre el {cubierto:.0%} de lo lejano, el resto queda como cultivo")
+    print(f"{len(list(destino.glob('suelo/*/*.bin')))} imágenes, {peso / 1e6:.1f} MB; el SIGPAC cubre el {cubierto:.0%} de lo lejano, el resto queda como cultivo")
 
 
 if __name__ == "__main__":

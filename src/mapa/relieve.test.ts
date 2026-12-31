@@ -3,11 +3,11 @@
  *
  * Suelo de mentira de 4 trozos alrededor del origen que sube hacia el este y, el doble, hacia el sur.
  */
-import { MeshBasicMaterial, Vector3 } from 'three';
-import { expect, test } from 'vitest';
+import { Group, MeshBasicMaterial, Vector3 } from 'three';
+import { expect, test, vi } from 'vitest';
 import { ALTURA_OJOS, CamaraLibre } from './camara-libre';
 import { crearCamara } from './camara';
-import { Relieve, type DatosMapa } from './relieve';
+import { Relieve, pedir, type DatosMapa } from './relieve';
 
 const cuesta = (x: number, z: number): number => 100 + x + 2 * z;
 const lado = 16;
@@ -113,4 +113,41 @@ test('un trozo hecho con los datos de lejos queda a la misma altura y coge su pa
   const centro = 3 * 7 + 3;
   expect(position.getY(centro)).toBeCloseTo(cuesta(-8, 40), 3);
   expect([uv.getX(centro), uv.getY(centro)]).toEqual([1 - 8 / 64, 40 / 64]);
+});
+
+test('a dos kilómetros, un trozo hecho con los datos de lejos conserva todos sus puntos', () => {
+  const niveles = { cerca: { lado: 256, muestras: 128 }, lejos: { lado: 2048, muestras: 64 }, horizonte: { lado: 10240, muestras: 32 } };
+  const lejos = { nivel: 'lejos' as const, col: 0, fila: 0, yMin: 0, paso: 1 };
+  const cerca = { nivel: 'cerca' as const, col: 0, fila: 0, yMin: 0, paso: 1 };
+  const relieve = new Relieve({ id: '', nombre: '', origen: { este: 0, norte: 0, altitud: 0 }, niveles, trozos: [lejos, cerca], fuentes: [] });
+  relieve.guardar(lejos, new Uint16Array(65 ** 2));
+  const malla = relieve.crearMalla(cerca, new MeshBasicMaterial(), 'lejos');
+  const cuadrosDesde = (distancia: number): number => {
+    relieve.ajustarDetalle(new Group().add(malla), new Vector3(0, distancia, 0));
+    return malla.geometry.index!.count / 6;
+  };
+
+  const faldon = 2;
+  expect(cuadrosDesde(2_000)).toBe((8 + faldon) ** 2);
+  expect(cuadrosDesde(50_000)).toBe((1 + faldon) ** 2);
+});
+
+test('si una descarga falla o se corta a medias se vuelve a pedir, y si falla siempre se avisa', async () => {
+  vi.useFakeTimers();
+  const cortada = new ReadableStream({ pull: (flujo) => flujo.error(new Error('corte')) });
+  const bajar = vi
+    .fn(async () => new Response(null, { status: 404 }))
+    .mockRejectedValueOnce(new TypeError('sin red'))
+    .mockResolvedValueOnce(new Response(cortada))
+    .mockResolvedValueOnce(new Response('entero'));
+  vi.stubGlobal('fetch', bajar);
+
+  const buena = pedir('archivo').then((respuesta) => respuesta.text());
+  await vi.runAllTimersAsync();
+  expect(await buena).toBe('entero');
+
+  const mala = expect(pedir('archivo')).rejects.toThrow('404');
+  await vi.runAllTimersAsync();
+  await mala;
+  expect(bajar).toHaveBeenCalledTimes(6);
 });

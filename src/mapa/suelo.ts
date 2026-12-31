@@ -54,19 +54,6 @@ export function pintar(tipos: Uint8Array, ancho: number, conLindes: boolean): Ui
   return pixeles;
 }
 
-async function leerTipos(ruta: string): Promise<{ tipos: Uint8Array; ancho: number }> {
-  const blob = await (await pedir(ruta)).blob();
-  // Sin conversión de color: el valor de cada píxel es un número de tipo.
-  const imagen = await createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
-  const { width: ancho, height: alto } = imagen;
-  const lienzo = new OffscreenCanvas(ancho, alto).getContext('2d', { willReadFrequently: true })!;
-  lienzo.drawImage(imagen, 0, 0);
-  const { data } = lienzo.getImageData(0, 0, ancho, alto);
-  const tipos = new Uint8Array(ancho * alto);
-  for (let i = 0; i < tipos.length; i++) tipos[i] = data[4 * i];
-  return { tipos, ancho };
-}
-
 // Las lomas son tan suaves que con dos tonos no se ven: el campo lleva cuatro, repartidos alrededor de la luz que recibe el llano.
 const tonosCampo = new DataTexture(
   Uint8Array.from({ length: 256 }, (_, i) => {
@@ -83,7 +70,10 @@ tonosCampo.needsUpdate = true;
 export const sueloHorizonte = colorear(COLORES[1], tonosCampo);
 
 export async function crearSuelo(idMapa: string, { nivel, col, fila }: DatosTrozo): Promise<MeshToonMaterial> {
-  const { tipos, ancho } = await leerTipos(`${idMapa}/suelo/${nivel}/${col}_${fila}.png`);
+  const { body } = await pedir(`${idMapa}/suelo/${nivel}/${col}_${fila}.bin`);
+  // En gzip y no en PNG: hay navegadores que, por privacidad, cambian los píxeles que se leen de una imagen.
+  const tipos = new Uint8Array(await new Response(body!.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+  const ancho = Math.sqrt(tipos.length);
   const textura = new DataTexture(pintar(tipos, ancho, nivel === 'cerca'), ancho, ancho, RGBAFormat, UnsignedShort5551Type);
   textura.magFilter = LinearFilter;
   textura.minFilter = LinearMipmapLinearFilter;

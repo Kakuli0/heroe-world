@@ -26,11 +26,20 @@ export interface DatosMapa {
 
 const DIRECCION_MAPAS = `${import.meta.env.BASE_URL}mapas/`;
 const REDUCCION_MAXIMA = 3;
+const INTENTOS = 3;
 
+/** Baja un archivo entero. Si falla o se corta a medias, lo vuelve a pedir un poco después. */
 export async function pedir(ruta: string): Promise<Response> {
-  const respuesta = await fetch(DIRECCION_MAPAS + ruta);
-  if (!respuesta.ok) throw new Error(`No se ha podido leer ${ruta} (${respuesta.status})`);
-  return respuesta;
+  for (let intento = 1; ; intento++) {
+    try {
+      const respuesta = await fetch(DIRECCION_MAPAS + ruta);
+      if (!respuesta.ok) throw new Error(`No se ha podido leer ${ruta} (${respuesta.status})`);
+      return new Response(await respuesta.arrayBuffer());
+    } catch (error) {
+      if (intento === INTENTOS) throw error;
+      await new Promise((seguir) => setTimeout(seguir, intento * 1_000));
+    }
+  }
 }
 
 /** Carga el primer mapa publicado con todo lo lejano. Lo cercano se pide después, por trozos. */
@@ -139,7 +148,8 @@ export class Relieve {
         camara.y - centro.y,
         camara.z - malla.position.z - centro.z,
       );
-      const reduccion = Math.floor(Math.log2(distancia / (1.5 * lado))) + 1;
+      // Con pocos puntos por lado hay que conservarlos hasta más lejos: si no, el trozo se queda plano.
+      const reduccion = Math.floor(Math.log2(distancia / (1.5 * lado * Math.max(1, 64 / muestras)))) + 1;
       malla.geometry.setIndex(this.indice(muestras, 2 ** Math.min(Math.max(reduccion, 0), REDUCCION_MAXIMA)));
     }
   }
