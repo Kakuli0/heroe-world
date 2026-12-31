@@ -147,6 +147,20 @@ export const TEJA_CURVA = nuevo(1, 1.2, (p) => {
   }
 });
 
+/** Hiladas de medio metro, con cada piedra de su largo y su tono. */
+export const SILLARES = nuevo(6, 6, (p) => {
+  const largos = [1, 0.75, 1.2, 0.85, 1.25, 0.95];
+  p.strokeStyle = '#aaa39c';
+  for (let j = 0; j < 12; j++) {
+    let x = ((j * 1.7) % 6) - 6;
+    for (let i = 0; i < 12; i++) {
+      const largo = largos[i % 6];
+      caja(p, [0xffffff, 0xf4f0ea, 0xe8e2da, 0xfaf7f2][((i % 6) * 5 + j * 3 + (j % 5)) % 4], x, j / 2, largo, 0.5, 0.03);
+      x += largo;
+    }
+  }
+});
+
 export const CHAPA = nuevo(1, 1, (p) => {
   for (let i = 0; i < 4; i++) {
     p.fillStyle = '#dcdcdc';

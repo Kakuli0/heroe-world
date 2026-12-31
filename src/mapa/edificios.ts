@@ -16,6 +16,8 @@ import {
   Uint8BufferAttribute,
   Vector2,
   Vector3,
+  type DataArrayTexture,
+  type DataTexture,
   type Material,
 } from 'three';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
@@ -49,8 +51,9 @@ export interface Edificio {
 }
 
 const LADO = 512;
-/** Más lejos que esto por cada metro de grosor, el contorno mide una décima de píxel y solo gasta. */
-const ALCANCE_CONTORNO = 10_000;
+const GROSOR_CONTORNO = 0.07;
+/** Más lejos, el contorno mide una décima de píxel y solo gasta. */
+const ALCANCE_CONTORNO = 700;
 const CANTO_ALERO = 0.12;
 /** Lo que sobresalen de la pared puertas y ventanas. */
 const RELIEVE = 0.04;
@@ -77,8 +80,7 @@ function sobresalir(anillo: Vector2[], vuelos: number[]): Vector2[][] {
   });
 }
 
-/** `piedra` hace todo de ese color, sin vestir: para el castillo. */
-export function levantar(edificios: Edificio[], piedra?: number) {
+export function levantar(edificios: Edificio[]) {
   const posiciones: number[] = [];
   const normales: number[] = [];
   const colores: number[] = [];
@@ -120,7 +122,6 @@ export function levantar(edificios: Edificio[], piedra?: number) {
   for (const edificio of edificios) {
     const { planta, huecos, base, alto, fachadas, cumbrera: [cx, cz, rumbo] = [0, 0, 0], caidas = [0, 0] } = edificio;
     const estilo = vestir(edificio);
-    if (piedra !== undefined) Object.assign(estilo, { muro: piedra, tejado: { color: piedra, dibujo: LISO, vuelo: 0 } });
     const { muro, zocalo, altoZocalo, tejado } = estilo;
     const suerte = azar(edificio.id ^ Math.round(planta[0][0] * 100));
 
@@ -235,10 +236,13 @@ export function levantar(edificios: Edificio[], piedra?: number) {
   return { geometria, aristas, conSombra: indices.length };
 }
 
-function crearMaterial(): Material {
-  const material = colorear(CAL);
+let pintados: { value: DataArrayTexture } | undefined;
+
+export function materialConDibujos(tonos?: DataTexture): Material {
+  const material = colorear(CAL, tonos);
   material.vertexColors = true;
-  const uDibujos = { value: crearDibujos() };
+  // Ocupan mucho: casas y monumentos comparten los mismos.
+  const uDibujos = (pintados ??= { value: crearDibujos() });
   material.onBeforeCompile = (programa) => {
     programa.uniforms.uDibujos = uDibujos;
     programa.vertexShader = programa.vertexShader
@@ -262,28 +266,29 @@ function crearMaterial(): Material {
   return material;
 }
 
-let compartido: Material | undefined;
+export function contornear(lineas: LineSegmentsGeometry, tinta: LineMaterial): LineSegments2 {
+  // Solo la cara que mira a la cámara: los remates de las puntas no se ven y son dos de cada tres triángulos.
+  lineas.setIndex([2, 4, 3, 4, 5, 3]);
+  return new LineSegments2(lineas, tinta);
+}
 
-export function crearEdificios(edificios: Edificio[], grosor = 0.07, piedra?: number): Group {
-  const material = (compartido ??= crearMaterial());
-  const tinta = new LineMaterial({ color: TINTA, worldUnits: true, linewidth: grosor });
+export function crearEdificios(edificios: Edificio[]): Group {
+  const material = materialConDibujos();
+  const tinta = new LineMaterial({ color: TINTA, worldUnits: true, linewidth: GROSOR_CONTORNO });
   const trozos = Map.groupBy(edificios, ({ planta: [[x, z]] }) => `${Math.floor(x / LADO)} ${Math.floor(z / LADO)}`);
   const grupo = new Group();
   completarPuertas(edificios);
   for (const trozo of trozos.values()) {
-    const { geometria, aristas, conSombra } = levantar(trozo, piedra);
+    const { geometria, aristas, conSombra } = levantar(trozo);
     const malla = new Mesh(geometria, material);
     malla.castShadow = malla.receiveShadow = true;
     // Ventanas y cantos van al final: pegados a la pared o al tejado, su sombra no se ve y dibujarla cuesta.
     malla.onBeforeShadow = () => geometria.setDrawRange(0, conSombra);
     malla.onAfterShadow = () => geometria.setDrawRange(0, Infinity);
     geometria.computeBoundingSphere();
-    const lineas = new LineSegmentsGeometry().setPositions(aristas);
-    // Solo la cara que mira a la cámara: los remates de las puntas no se ven y son dos de cada tres triángulos.
-    lineas.setIndex([2, 4, 3, 4, 5, 3]);
-    const contorno = new LineSegments2(lineas, tinta);
+    const contorno = contornear(new LineSegmentsGeometry().setPositions(aristas), tinta);
     // LOD mide la distancia desde su posición: se pone en el centro del trozo y el contorno se devuelve a su sitio.
-    const cercania = new LOD().addLevel(contorno).addLevel(new Object3D(), grosor * ALCANCE_CONTORNO);
+    const cercania = new LOD().addLevel(contorno).addLevel(new Object3D(), ALCANCE_CONTORNO);
     cercania.position.copy(geometria.boundingSphere!.center);
     contorno.position.copy(cercania.position).negate();
     grupo.add(malla, cercania);

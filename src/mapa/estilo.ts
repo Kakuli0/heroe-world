@@ -10,6 +10,9 @@ export const CAL = 0xffffff;
 export const HUECO = 0x3b4a63;
 export const GRANITO = 0x9a9aa6;
 export const PIEDRA = 0xb9b2a6;
+export const PIZARRA = 0x8f8478;
+export const LADRILLO = 0xb5654a;
+export const HIERBA_SECA = 0xd8c07a;
 
 /** Entre estos elige cada edificio; lo que se repite sale más. Son algo más oscuros de lo que se ven: el sol los aclara. */
 export const MUROS = [CAL, CAL, CAL, CAL, CAL, CAL, CAL, CAL, 0xede6d2, 0xe7d2a0, 0xe2dace];

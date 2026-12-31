@@ -6,11 +6,13 @@
 import { ShapeUtils, Vector2 } from 'three';
 import { expect, test } from 'vitest';
 import type { Edificio } from './edificios';
+import type { Hito } from './hitos';
 import type { DatosMapa } from './relieve';
 
 const mapas = import.meta.glob<DatosMapa>('/public/mapas/*/mapa.json', { eager: true, import: 'default' });
-const archivos = import.meta.glob('/public/mapas/**/*.bin');
+const archivos = import.meta.glob(['/public/mapas/**/*.bin', '/public/mapas/**/*.glb']);
 const edificios = import.meta.glob<Edificio[]>('/public/mapas/*/edificios.json', { eager: true, import: 'default' });
+const hitos = import.meta.glob<Hito[]>('/public/mapas/*/hitos.json', { eager: true, import: 'default' });
 
 test.each(Object.values(mapas))('al mapa $id no le falta ningún trozo', ({ id, trozos }) => {
   const rutas = trozos.flatMap(({ nivel, col, fila }) => {
@@ -31,4 +33,9 @@ test.each(Object.entries(edificios))('en %s cada pared tiene su fachada y las pu
     }),
   );
   expect(malos.map(({ id }) => id)).toEqual([]);
+});
+
+test.each(Object.values(mapas))('al mapa $id no le falta el modelo de ningún monumento', ({ id }) => {
+  const modelos = hitos[`/public/mapas/${id}/hitos.json`].map((hito) => `/public/mapas/${id}/hitos/${hito.id}.glb`);
+  expect(modelos.filter((modelo) => !(modelo in archivos))).toEqual([]);
 });

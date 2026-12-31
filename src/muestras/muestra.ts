@@ -1,7 +1,7 @@
 /**
  * @author Alonso Coronado Alcalde
  *
- * Provisional: el castillo como bloque (hasta el paso 2.2), unos olivos inventados (hasta el 2.4) y la luz.
+ * Provisional: unos olivos inventados (hasta el paso 2.4) y la luz.
  */
 import {
   BackSide,
@@ -18,12 +18,10 @@ import {
   type Scene,
 } from 'three';
 import { ALTURA_OJOS, type CamaraLibre } from '../mapa/camara-libre';
-import { crearEdificios, type Edificio } from '../mapa/edificios';
-import { PIEDRA, TINTA, colorear } from '../mapa/estilo';
+import { TINTA, colorear } from '../mapa/estilo';
 import { pedir, type Relieve } from '../mapa/relieve';
 
 interface Muestra {
-  castillo: Edificio[];
   olivos: [number, number, number][];
   ojo: [number, number];
   rumbo: number;
@@ -68,7 +66,7 @@ export async function crearMuestra(
   const ambiente = new HemisphereLight(0xffffff, 0xffffff, 1.1);
 
   olivos.castShadow = olivos.receiveShadow = true;
-  escena.add(crearEdificios(muestra.castillo, 0.7, PIEDRA), olivos, bordeOlivos, sol, sol.target, ambiente);
+  escena.add(olivos, bordeOlivos, sol, sol.target, ambiente);
 
   escena.background = new Color(CIELO);
   escena.fog = new Fog(CIELO, 1_000, 35_000);
