@@ -1,13 +1,16 @@
 /**
  * @author Alonso Coronado Alcalde
  *
- * Los mapas publicados tienen todos los archivos que pide el juego. Falla si falta por lanzar algún script de datos.
+ * Los mapas publicados tienen todo lo que pide el juego. Falla si falta por lanzar algún script de datos.
  */
+import { ShapeUtils, Vector2 } from 'three';
 import { expect, test } from 'vitest';
+import type { Edificio } from './edificios';
 import type { DatosMapa } from './relieve';
 
 const mapas = import.meta.glob<DatosMapa>('/public/mapas/*/mapa.json', { eager: true, import: 'default' });
 const archivos = import.meta.glob('/public/mapas/**/*.bin');
+const edificios = import.meta.glob<Edificio[]>('/public/mapas/*/edificios.json', { eager: true, import: 'default' });
 
 test.each(Object.values(mapas))('al mapa $id no le falta ningún trozo', ({ id, trozos }) => {
   const rutas = trozos.flatMap(({ nivel, col, fila }) => {
@@ -16,4 +19,16 @@ test.each(Object.values(mapas))('al mapa $id no le falta ningún trozo', ({ id, 
     return tipos.map((tipo) => `/public/mapas/${id}/${tipo}/${nivel}/${col}_${fila}.bin`);
   });
   expect(rutas.filter((ruta) => !(ruta in archivos))).toEqual([]);
+});
+
+test.each(Object.entries(edificios))('en %s cada pared tiene su fachada y las puertas caen dentro', (_, lista) => {
+  const malos = lista.filter(({ planta, huecos, fachadas }) =>
+    [planta, ...huecos].some((anillo, n) => {
+      const puntos = anillo.map(([x, z]) => new Vector2(x, z));
+      // Si un contorno gira al revés, el juego le da la vuelta y sus fachadas dejan de coincidir.
+      if (ShapeUtils.area(puntos) > 0 !== n > 0 || fachadas?.[n].length !== puntos.length) return true;
+      return fachadas[n].some((pared, i) => pared?.[2]?.some((s) => s < 0 || s > puntos[i].distanceTo(puntos[(i + 1) % puntos.length]) + 0.1));
+    }),
+  );
+  expect(malos.map(({ id }) => id)).toEqual([]);
 });

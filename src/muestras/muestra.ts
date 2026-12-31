@@ -68,7 +68,7 @@ export async function crearMuestra(
   const ambiente = new HemisphereLight(0xffffff, 0xffffff, 1.1);
 
   olivos.castShadow = olivos.receiveShadow = true;
-  escena.add(crearEdificios(muestra.castillo, 0.7, PIEDRA, PIEDRA), olivos, bordeOlivos, sol, sol.target, ambiente);
+  escena.add(crearEdificios(muestra.castillo, 0.7, PIEDRA), olivos, bordeOlivos, sol, sol.target, ambiente);
 
   escena.background = new Color(CIELO);
   escena.fog = new Fog(CIELO, 1_000, 35_000);

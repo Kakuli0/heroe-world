@@ -9,8 +9,15 @@ export const TINTA = 0x2a2433;
 export const CAL = 0xffffff;
 export const HUECO = 0x3b4a63;
 export const GRANITO = 0x9a9aa6;
-export const TEJA = 0xe0683a;
 export const PIEDRA = 0xb9b2a6;
+
+/** Entre estos elige cada edificio; lo que se repite sale más. Son algo más oscuros de lo que se ven: el sol los aclara. */
+export const MUROS = [CAL, CAL, CAL, CAL, CAL, CAL, CAL, CAL, 0xede6d2, 0xe7d2a0, 0xe2dace];
+export const MUROS_NAVE = [CAL, CAL, 0xd4d0c8, 0xcbbea5, 0xbfb29c];
+export const ZOCALOS = [GRANITO, GRANITO, 0x85858f, 0xb4aea4, 0xc7b28a];
+export const TEJAS = [0xf17545, 0xef925e, 0xde7049, 0xd08766, 0xb9755a];
+export const CHAPAS = [0xb3b6ba, 0xb3b6ba, 0xc9c4ba, 0xc4745f, 0x8fa79a];
+export const AZOTEAS = [0xd0c8bc, 0xc98f76, 0xbdb9b4];
 
 const dosTonos = new DataTexture(new Uint8Array([120, 255]), 2, 1, RedFormat);
 dosTonos.needsUpdate = true;

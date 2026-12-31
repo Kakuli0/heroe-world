@@ -1,15 +1,34 @@
 /**
  * @author Alonso Coronado Alcalde
  *
- * Edificios como bloques: levanta las paredes y el tejado sobre cada planta y los junta por trozos.
+ * Edificios: levanta las paredes y el tejado sobre cada planta, les pone puertas y ventanas y los junta por trozos.
  */
-import { BufferAttribute, BufferGeometry, Color, Group, LOD, Mesh, Object3D, ShapeUtils, Vector2, type Material } from 'three';
+import {
+  BufferGeometry,
+  Float32BufferAttribute,
+  Color,
+  Group,
+  Int8BufferAttribute,
+  LOD,
+  Mesh,
+  Object3D,
+  ShapeUtils,
+  Uint8BufferAttribute,
+  Vector2,
+  Vector3,
+  type Material,
+} from 'three';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
-import { CAL, GRANITO, HUECO, TEJA, TINTA, colorear } from './estilo';
+import { CHAPA, LISO, crearDibujos, medidas } from './dibujos';
+import { CAL, TINTA, colorear } from './estilo';
+import { abrirHuecos, azar, completarPuertas, vestir } from './fachadas';
 
 type Anillo = [x: number, z: number][];
+
+/** `null` si está pegada a otro volumen. Si no, el suelo sobre la base en sus extremos y, si da a la calle, dónde van sus puertas. */
+export type Pared = [sueloA: number, sueloB: number, puertas?: number[]] | null;
 
 export interface Edificio {
   /** El mismo en todos los volúmenes de un edificio. */
@@ -17,15 +36,24 @@ export interface Edificio {
   planta: Anillo;
   huecos: Anillo[];
   base: number;
+  /** De la base a la cumbrera. */
   alto: number;
+  /** Un punto por donde pasa y su rumbo. Sin ella, el tejado es plano. */
+  cumbrera?: [x: number, z: number, rumbo: number];
+  /** Lo que baja el tejado por metro a cada lado de la cumbrera. */
+  caidas?: [number, number];
+  /** Las paredes de la planta y las de cada hueco. Sin ellas no hay aleros, puertas ni ventanas. */
+  fachadas?: Pared[][];
   plantas: number;
   uso: string | null;
 }
 
 const LADO = 512;
-const METROS_POR_PLANTA = 3;
 /** Más lejos que esto por cada metro de grosor, el contorno mide una décima de píxel y solo gasta. */
 const ALCANCE_CONTORNO = 10_000;
+const CANTO_ALERO = 0.12;
+/** Lo que sobresalen de la pared puertas y ventanas. */
+const RELIEVE = 0.04;
 
 /** Las paredes miran hacia fuera, también en los patios: si no, la sombra se calcula al revés y se tapan solas. */
 function orientar(anillo: Anillo, patio: boolean): Vector2[] {
@@ -33,95 +61,227 @@ function orientar(anillo: Anillo, patio: boolean): Vector2[] {
   return ShapeUtils.area(puntos) > 0 === patio ? puntos : puntos.reverse();
 }
 
-export function levantar(edificios: Edificio[], muro = CAL, tejado = TEJA) {
-  const posiciones: number[] = [];
-  const colores: number[] = [];
-  const fachada: number[] = [];
-  const aristas: number[] = [];
-  const colorMuro = new Color(muro).toArray();
-  const colorTejado = new Color(tejado).toArray();
+/** Las esquinas de un tejado que sobresale `vuelos[i]` metros de la pared `i`. Son dos donde una pared recta cambia de vuelo. */
+function sobresalir(anillo: Vector2[], vuelos: number[]): Vector2[][] {
+  const fuera = anillo.map((a, i) => {
+    const { x, y } = anillo[(i + 1) % anillo.length].clone().sub(a).normalize();
+    return new Vector2(-y, x);
+  });
+  return anillo.map((punto, i) => {
+    const [n, m] = [fuera.at(i - 1)!, fuera[i]];
+    const [vn, vm] = [vuelos.at(i - 1)!, vuelos[i]];
+    const giro = n.cross(m);
+    if (Math.abs(giro) < 0.2) return [punto.clone().addScaledVector(n, vn), punto.clone().addScaledVector(m, vm)];
+    const esquina = new Vector2((vn * m.y - vm * n.y) / giro, (vm * n.x - vn * m.x) / giro);
+    return [esquina.clampLength(0, 2 * Math.max(vn, vm)).add(punto)];
+  });
+}
 
-  for (const { planta, huecos, base, alto, plantas } of edificios) {
-    const y = base + alto;
-    const anillos = [orientar(planta, false), ...huecos.map((hueco) => orientar(hueco, true))];
-    const pisos = alto / Math.min(METROS_POR_PLANTA, alto / Math.max(plantas, 1));
-    for (const anillo of anillos) {
+/** `piedra` hace todo de ese color, sin vestir: para el castillo. */
+export function levantar(edificios: Edificio[], piedra?: number) {
+  const posiciones: number[] = [];
+  const normales: number[] = [];
+  const colores: number[] = [];
+  const dibujos: number[] = [];
+  const indices: number[] = [];
+  const sinSombra: number[] = [];
+  const aristas: number[] = [];
+  const tinte = new Color();
+  const normal = new Vector3();
+
+  /** Una cara plana y convexa. Cada esquina lleva su sitio y qué punto del dibujo le toca. */
+  function cara(
+    color: number,
+    dibujo: number,
+    esquinas: [x: number, y: number, z: number, u?: number, v?: number][],
+    destino = indices,
+  ): void {
+    normal.set(0, 0, 0);
+    esquinas.forEach(([x, y, z], i) => {
+      const [xx, yy, zz] = esquinas[(i + 1) % esquinas.length];
+      normal.x += (y - yy) * (z + zz);
+      normal.y += (z - zz) * (x + xx);
+      normal.z += (x - xx) * (y + yy);
+    });
+    // Los recortes dejan a veces astillas sin superficie.
+    if (normal.length() < 1e-4) return;
+    normal.normalize().multiplyScalar(127);
+    tinte.set(color).multiplyScalar(255);
+    const primera = posiciones.length / 3;
+    esquinas.forEach(([x, y, z, u = 0, v = 0], i) => {
+      posiciones.push(x, y, z);
+      normales.push(normal.x, normal.y, normal.z, 0);
+      colores.push(tinte.r, tinte.g, tinte.b, 255);
+      dibujos.push(u, v, dibujo);
+      if (i > 1) destino.push(primera, primera + i - 1, primera + i);
+    });
+  }
+
+  for (const edificio of edificios) {
+    const { planta, huecos, base, alto, fachadas, cumbrera: [cx, cz, rumbo] = [0, 0, 0], caidas = [0, 0] } = edificio;
+    const estilo = vestir(edificio);
+    if (piedra !== undefined) Object.assign(estilo, { muro: piedra, tejado: { color: piedra, dibujo: LISO, vuelo: 0 } });
+    const { muro, zocalo, altoZocalo, tejado } = estilo;
+    const suerte = azar(edificio.id ^ Math.round(planta[0][0] * 100));
+
+    const [cos, sen] = [Math.cos(rumbo), Math.sin(rumbo)];
+    /** Metros hasta la cumbrera, negativos a uno de los lados. En estos `Vector2`, la `y` es la Z del mapa. */
+    const lejos = (p: Vector2) => (p.y - cz) * cos - (p.x - cx) * sen;
+    const caida = (p: Vector2) => caidas[lejos(p) < 0 ? 0 : 1];
+    const cima = (p: Vector2) => base + alto - Math.abs(lejos(p)) * caida(p);
+    // Con dos caídas iguales y opuestas, el tejado es un solo plano y no hay nada que partir.
+    const quebrado = caidas[0] + caidas[1] !== 0;
+    const corte = (a: Vector2, b: Vector2) =>
+      quebrado && lejos(a) < 0 !== lejos(b) < 0 ? a.clone().lerp(b, lejos(a) / (lejos(a) - lejos(b))) : null;
+    const tramos = (a: Vector2, b: Vector2) => {
+      const pico = corte(a, b);
+      return pico ? [[a, pico], [pico, b]] : [[a, b]];
+    };
+
+    const contornos = [orientar(planta, false), ...huecos.map((hueco) => orientar(hueco, true))].map((anillo, n) => {
+      const paredes = anillo.map((_, i) => fachadas?.[n][i] ?? null);
+      const esquinas = sobresalir(anillo, paredes.map((pared) => (pared ? tejado.vuelo : 0)));
       anillo.forEach((a, i) => {
         const b = anillo[(i + 1) % anillo.length];
         const anterior = anillo.at(i - 1)!;
+        const pared = paredes[i];
         const largo = a.distanceTo(b);
-        const ventanas = Math.max(Math.round(largo / 3), 1);
-        const conHuecos = largo > 2.2 ? plantas : 0;
-        posiciones.push(a.x, base, a.y, b.x, base, b.y, b.x, y, b.y, a.x, base, a.y, b.x, y, b.y, a.x, y, a.y);
-        for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]) {
-          fachada.push(u * ventanas, v * pisos, conHuecos);
-          colores.push(...colorMuro);
+
+        for (const [p, q] of tramos(a, b)) {
+          let [bajoP, bajoQ] = [base, base];
+          if (pared?.[2] && altoZocalo) {
+            [bajoP, bajoQ] = [p, q].map((punto) => {
+              const suelo = pared[0] + ((pared[1] - pared[0]) * a.distanceTo(punto)) / largo;
+              return Math.min(base + suelo + altoZocalo, cima(punto));
+            });
+            cara(zocalo, LISO, [[p.x, base, p.y], [q.x, base, q.y], [q.x, bajoQ, q.y], [p.x, bajoP, p.y]]);
+          }
+          cara(muro, LISO, [[p.x, bajoP, p.y], [q.x, bajoQ, q.y], [q.x, cima(q), q.y], [p.x, cima(p), p.y]]);
         }
-        aristas.push(a.x, y, a.y, b.x, y, b.y);
+
+        if (pared && largo > 1.5) {
+          const rumboPared = b.clone().sub(a).divideScalar(largo);
+          const fuera = new Vector2(-rumboPared.y, rumboPared.x).multiplyScalar(RELIEVE);
+          const punto = (s: number) => a.clone().addScaledVector(rumboPared, s);
+          for (const hueco of abrirHuecos(edificio, estilo, pared, largo, (s) => cima(punto(s)) - base, suerte)) {
+            const [p, q] = [-0.5, 0.5].map((lado) => punto(hueco.centro + lado * hueco.ancho).add(fuera));
+            const [bajo, arriba] = [base + hueco.abajo, base + hueco.abajo + hueco.alto];
+            cara(
+              CAL,
+              hueco.dibujo,
+              [[p.x, bajo, p.y, 0, 1], [q.x, bajo, q.y, 1, 1], [q.x, arriba, q.y, 1, 0], [p.x, arriba, p.y, 0, 0]],
+              sinSombra,
+            );
+          }
+        }
+
+        for (const [p, q] of tramos(esquinas[i].at(-1)!, esquinas[(i + 1) % anillo.length][0])) {
+          const [y, yy] = [cima(p), cima(q)];
+          aristas.push(p.x, y, p.y, q.x, yy, q.y);
+          if (pared && tejado.vuelo) {
+            cara(
+              tejado.color,
+              LISO,
+              [[p.x, y - CANTO_ALERO, p.y], [q.x, yy - CANTO_ALERO, q.y], [q.x, yy, q.y], [p.x, y, p.y]],
+              sinSombra,
+            );
+          }
+        }
         // El Catastro parte paredes rectas en varios tramos: solo hay línea vertical donde de verdad hay esquina.
         const giro = b.clone().sub(a).cross(a.clone().sub(anterior)) / (largo * a.distanceTo(anterior));
-        if (Math.abs(giro) > 0.3) aristas.push(a.x, base, a.y, a.x, y, a.y);
+        if (Math.abs(giro) > 0.3) aristas.push(a.x, base, a.y, a.x, cima(a), a.y);
       });
-    }
-    const puntos = anillos.flat();
-    for (const triangulo of ShapeUtils.triangulateShape(anillos[0], anillos.slice(1))) {
-      for (const i of triangulo.reverse()) {
-        posiciones.push(puntos[i].x, y, puntos[i].y);
-        fachada.push(0, 0, 0);
-        colores.push(...colorTejado);
+      return esquinas.flat();
+    });
+
+    const { ancho, alto: altoDibujo } = medidas(tejado.dibujo);
+    const triangulos = ShapeUtils.triangulateShape(contornos[0], contornos.slice(1));
+    const puntos = contornos.flat();
+    for (const triangulo of triangulos) {
+      const esquinas = triangulo.reverse().map((i) => puntos[i]);
+      const conCorte = esquinas.flatMap((p, i) => [p, corte(p, esquinas[(i + 1) % 3])]).filter((p) => p !== null);
+      // Los puntos del corte están en los dos lados.
+      for (const lado of quebrado ? [-1, 1] : [0]) {
+        const trozo = conCorte.filter((p) => lejos(p) * lado > -1e-6);
+        cara(
+          tejado.color,
+          tejado.dibujo,
+          trozo.map((p) => {
+            const u = (p.x - cx) * cos + (p.y - cz) * sen;
+            const v = Math.abs(lejos(p)) * Math.hypot(1, caida(p)) * Math.sign(caida(p));
+            return [p.x, cima(p), p.y, u / ancho, v / altoDibujo];
+          }),
+        );
       }
+    }
+
+    // La cumbrera entra y sale del contorno: sus cortes, en orden, van de dos en dos.
+    const cortes = contornos
+      .flatMap((contorno) => contorno.map((p, i) => corte(p, contorno[(i + 1) % contorno.length])))
+      .filter((p) => p !== null)
+      .sort((p, q) => (p.x - q.x) * cos + (p.y - q.y) * sen);
+    for (let i = 1; i < cortes.length; i += 2) {
+      const [p, q] = [cortes[i - 1], cortes[i]];
+      aristas.push(p.x, base + alto, p.y, q.x, base + alto, q.y);
     }
   }
 
   const geometria = new BufferGeometry();
-  geometria.setAttribute('position', new BufferAttribute(new Float32Array(posiciones), 3));
-  geometria.setAttribute('color', new BufferAttribute(new Float32Array(colores), 3));
-  geometria.setAttribute('fachada', new BufferAttribute(new Float32Array(fachada), 3));
-  geometria.computeVertexNormals();
-  return { geometria, aristas };
+  geometria.setAttribute('position', new Float32BufferAttribute(posiciones, 3));
+  geometria.setAttribute('normal', new Int8BufferAttribute(normales, 4, true));
+  geometria.setAttribute('color', new Uint8BufferAttribute(colores, 4, true));
+  geometria.setAttribute('dibujo', new Float32BufferAttribute(dibujos, 3));
+  geometria.setIndex(indices.concat(sinSombra));
+  return { geometria, aristas, conSombra: indices.length };
 }
 
-/** Puertas, ventanas y zócalo inventados, pintados sobre la pared. shortcut: iguales en todas las casas, hasta el paso 2.1. */
 function crearMaterial(): Material {
-  const material = colorear(0xffffff);
+  const material = colorear(CAL);
   material.vertexColors = true;
+  const uDibujos = { value: crearDibujos() };
   material.onBeforeCompile = (programa) => {
-    programa.uniforms.uHueco = { value: new Color(HUECO) };
-    programa.uniforms.uGranito = { value: new Color(GRANITO) };
+    programa.uniforms.uDibujos = uDibujos;
     programa.vertexShader = programa.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec3 fachada;\nvarying vec3 vFachada;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFachada = fachada;');
-    programa.fragmentShader = programa.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vFachada;\nuniform vec3 uHueco;\nuniform vec3 uGranito;')
+      .replace('#include <common>', '#include <common>\nattribute vec3 dibujo;\nvarying vec3 vDibujo;')
       .replace(
-        '#include <color_fragment>',
-        `#include <color_fragment>
-        if (vFachada.z > 0.0) {
-          vec2 celda = fract(vFachada.xy);
-          bool puerta = vFachada.y < 1.0 && mod(floor(vFachada.x), 3.0) == 0.0;
-          vec2 centro = puerta ? vec2(0.5, 0.33) : vec2(0.5, 0.56);
-          vec2 medio = puerta ? vec2(0.19, 0.38) : vec2(0.15, 0.19);
-          vec2 fuera = abs(celda - centro) - medio;
-          if (vFachada.y < 0.22) diffuseColor.rgb = uGranito;
-          if (vFachada.y < vFachada.z && max(fuera.x, fuera.y) < 0.06) diffuseColor.rgb = uGranito;
-          if (vFachada.y < vFachada.z && max(fuera.x, fuera.y) < 0.0) diffuseColor.rgb = uHueco;
-        }`,
+        '#include <project_vertex>',
+        `#include <project_vertex>
+        vDibujo = dibujo;
+        // A lo lejos no hay precisión para distinguir una ventana de su pared: se le da un empujón hacia la cámara.
+        float empujon = step(${CHAPA}.5, dibujo.z) * 4e-7 * gl_Position.w;
+        #ifdef USE_REVERSED_DEPTH_BUFFER
+          gl_Position.z += empujon;
+        #else
+          gl_Position.z -= 2.0 * empujon;
+        #endif`,
       );
+    programa.fragmentShader = programa.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vDibujo;\nuniform sampler2DArray uDibujos;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= texture(uDibujos, vDibujo).rgb;');
   };
   return material;
 }
 
-export function crearEdificios(edificios: Edificio[], grosor = 0.07, muro = CAL, tejado = TEJA): Group {
-  const material = crearMaterial();
+let compartido: Material | undefined;
+
+export function crearEdificios(edificios: Edificio[], grosor = 0.07, piedra?: number): Group {
+  const material = (compartido ??= crearMaterial());
   const tinta = new LineMaterial({ color: TINTA, worldUnits: true, linewidth: grosor });
   const trozos = Map.groupBy(edificios, ({ planta: [[x, z]] }) => `${Math.floor(x / LADO)} ${Math.floor(z / LADO)}`);
   const grupo = new Group();
+  completarPuertas(edificios);
   for (const trozo of trozos.values()) {
-    const { geometria, aristas } = levantar(trozo, muro, tejado);
+    const { geometria, aristas, conSombra } = levantar(trozo, piedra);
     const malla = new Mesh(geometria, material);
     malla.castShadow = malla.receiveShadow = true;
+    // Ventanas y cantos van al final: pegados a la pared o al tejado, su sombra no se ve y dibujarla cuesta.
+    malla.onBeforeShadow = () => geometria.setDrawRange(0, conSombra);
+    malla.onAfterShadow = () => geometria.setDrawRange(0, Infinity);
     geometria.computeBoundingSphere();
-    const contorno = new LineSegments2(new LineSegmentsGeometry().setPositions(aristas), tinta);
+    const lineas = new LineSegmentsGeometry().setPositions(aristas);
+    // Solo la cara que mira a la cámara: los remates de las puntas no se ven y son dos de cada tres triángulos.
+    lineas.setIndex([2, 4, 3, 4, 5, 3]);
+    const contorno = new LineSegments2(lineas, tinta);
     // LOD mide la distancia desde su posición: se pone en el centro del trozo y el contorno se devuelve a su sitio.
     const cercania = new LOD().addLevel(contorno).addLevel(new Object3D(), grosor * ALCANCE_CONTORNO);
     cercania.position.copy(geometria.boundingSphere!.center);
