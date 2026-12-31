@@ -24,9 +24,9 @@ import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
-import { LISO, SILLARES, medidas } from './dibujos';
+import { LISO, SILLARES, TABLAS, TEJA_CURVA, medidas } from './dibujos';
 import { contornear, materialConDibujos } from './edificios';
-import { HIERBA_SECA, HUECO, LADRILLO, PIEDRA, PIZARRA, TINTA } from './estilo';
+import { AGUA, CAL, HIERBA_SECA, HIERRO, HUECO, LADRILLO, MADERA, PIEDRA, PIZARRA, TEJAS, TINTA } from './estilo';
 import { pedir } from './relieve';
 
 /** Su modelo está en `hitos/<id>.glb`, en metros y ya orientado. */
@@ -35,15 +35,23 @@ export interface Hito {
   x: number;
   y: number;
   z: number;
+  /** Los edificios del Catastro que quedarían debajo: no se dibujan. */
+  sustituye?: number[];
 }
 
-/** Los materiales llevan el mismo nombre en Blender. `piedras` son cuántas caben en un sillar, a lo ancho y a lo alto. */
-const ASPECTOS: Record<string, { color: number; piedras?: [number, number] }> = {
-  granito: { color: PIEDRA, piedras: [1, 1] },
-  pizarra: { color: PIZARRA, piedras: [1.5, 2.5] },
-  ladrillo: { color: LADRILLO, piedras: [3, 6] },
+/** Los materiales llevan el mismo nombre en Blender. `caben` son cuántas piedras entran en un sillar, a lo ancho y a lo alto. */
+const ASPECTOS: Record<string, { color: number; dibujo?: number; caben?: [number, number] }> = {
+  granito: { color: PIEDRA, dibujo: SILLARES },
+  pizarra: { color: PIZARRA, dibujo: SILLARES, caben: [1.5, 2.5] },
+  ladrillo: { color: LADRILLO, dibujo: SILLARES, caben: [3, 6] },
+  teja: { color: TEJAS[4], dibujo: TEJA_CURVA },
   hierba: { color: HIERBA_SECA },
   hueco: { color: HUECO },
+  cal: { color: CAL },
+  madera: { color: MADERA, dibujo: TABLAS },
+  hierro: { color: HIERRO },
+  agua: { color: AGUA },
+  roca: { color: PIZARRA },
 };
 
 // Lo que no mira al sol se queda solo con la luz ambiente: con los tonos de las casas, una torre en sombra clarea junto a las esquinas.
@@ -61,7 +69,6 @@ export function vestirModelo(piezas: Mesh<BufferGeometry, Material>[]): BufferGe
     mergeGeometries(piezas.map(({ geometry }) => geometry), true),
     MathUtils.degToRad(ANGULO_ESQUINA),
   );
-  const { ancho, alto } = medidas(SILLARES);
   const colores: number[] = [];
   const dibujos: number[] = [];
   const tinte = new Color();
@@ -69,17 +76,23 @@ export function vestirModelo(piezas: Mesh<BufferGeometry, Material>[]): BufferGe
   const lado = new Vector3();
 
   for (const { start, count, materialIndex } of geometria.groups) {
-    const { color, piedras } = ASPECTOS[piezas[materialIndex!].material.name];
+    const { color, dibujo = LISO, caben: [porAncho, porAlto] = [1, 1] } = ASPECTOS[piezas[materialIndex!].material.name];
+    const { ancho, alto } = medidas(dibujo);
     tinte.set(color).multiplyScalar(255);
     for (let i = start; i < start + count; i += 3) {
       const esquinas = [0, 1, 2].map((k) => new Vector3().fromBufferAttribute(geometria.attributes.position, i + k));
       Triangle.getNormal(esquinas[0], esquinas[1], esquinas[2], normal);
       lado.set(-normal.z, 0, normal.x);
-      const [porAncho, porAlto] = (lado.length() > 0.7 && piedras) || [0, 0];
+      // De 0 en lo horizontal a 1 en una pared.
+      const pendiente = lado.length();
+      const esTeja = dibujo === TEJA_CURVA && pendiente > 0.05;
+      const capa = esTeja || pendiente > 0.7 ? dibujo : LISO;
       lado.normalize();
       for (const punto of esquinas) {
         colores.push(tinte.r, tinte.g, tinte.b, 255);
-        dibujos.push((punto.dot(lado) * porAncho) / ancho, (punto.y * porAlto) / alto, porAlto ? SILLARES : LISO);
+        // Las piedras van a nivel. Las tejas miden lo suyo sobre la pendiente y se pintan de arriba abajo.
+        const y = esTeja ? -punto.y / pendiente : punto.y;
+        dibujos.push((punto.dot(lado) * porAncho) / ancho, (y * porAlto) / alto, capa);
       }
     }
   }
@@ -88,8 +101,7 @@ export function vestirModelo(piezas: Mesh<BufferGeometry, Material>[]): BufferGe
   return geometria;
 }
 
-export async function cargarHitos(zona: string): Promise<Group> {
-  const hitos = (await (await pedir(`${zona}/hitos.json`)).json()) as Hito[];
+export async function cargarHitos(zona: string, hitos: Hito[]): Promise<Group> {
   const material = materialConDibujos(tonosPiedra);
   const tinta = new LineMaterial({ color: TINTA, linewidth: 2 });
   // Mide 2 píxeles entre 35 y 350 m. Más cerca engorda, como el de las casas; más lejos adelgaza, y antes en las aristas
@@ -107,13 +119,18 @@ export async function cargarHitos(zona: string): Promise<Group> {
     grupo.position.set(x, y, z);
     for (const parte of modelo.scene.children) {
       const esDetalle = parte.name === 'detalle';
-      const geometria = vestirModelo(parte.getObjectsByProperty('isMesh', true) as Mesh<BufferGeometry, Material>[]);
-      const malla = new Mesh(geometria, material);
+      const piezas = parte.getObjectsByProperty('isMesh', true) as Mesh<BufferGeometry, Material>[];
+      const malla = new Mesh(vestirModelo(piezas), material);
       // La sombra de ménsulas y escudos apenas se nota y costaría dibujarlos dos veces.
       malla.castShadow = !esDetalle;
       malla.receiveShadow = true;
-      const aristas = new LineSegmentsGeometry().fromEdgesGeometry(new EdgesGeometry(geometria, ANGULO_ESQUINA));
-      const dibujado = new Group().add(malla, contornear(aristas, tinta));
+      const dibujado = new Group().add(malla);
+      // Rejas y barandillas no llevan contorno: son tan finas que serían todo negro.
+      const conContorno = piezas.filter((pieza) => pieza.material.name !== 'hierro').map(({ geometry }) => geometry);
+      if (conContorno.length) {
+        const aristas = new EdgesGeometry(mergeGeometries(conContorno), ANGULO_ESQUINA);
+        dibujado.add(contornear(new LineSegmentsGeometry().fromEdgesGeometry(aristas), tinta));
+      }
       grupo.add(esDetalle ? new LOD().addLevel(dibujado).addLevel(new Object3D(), ALCANCE_DETALLE) : dibujado);
     }
     return grupo;

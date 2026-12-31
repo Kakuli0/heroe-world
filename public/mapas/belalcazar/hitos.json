@@ -1,1 +1,13 @@
-[{ "id": "castillo", "x": 158.7, "y": 19, "z": -498.6 }]
+[
+  { "id": "castillo", "x": 158.7, "y": 19, "z": -498.6 },
+  { "id": "iglesia", "x": 76, "y": 8, "z": -34.6, "sustituye": [2040] },
+  { "id": "ayuntamiento", "x": 0, "y": 7, "z": -25, "sustituye": [1466] },
+  { "id": "san-francisco", "x": 590, "y": 13, "z": 150, "sustituye": [2546] },
+  { "id": "santa-clara", "x": 1155, "y": 17, "z": 1300, "sustituye": [1496] },
+  { "id": "pilar", "x": 236, "y": -8, "z": -195, "sustituye": [1562] },
+  { "id": "san-sebastian", "x": 45, "y": 15, "z": 609, "sustituye": [1279] },
+  { "id": "san-anton", "x": 1290, "y": 44, "z": -514 },
+  { "id": "puente-san-pedro", "x": -1360, "y": -23, "z": -314 },
+  { "id": "chorrillo", "x": 521, "y": -1, "z": -374 },
+  { "id": "noria", "x": 258, "y": -7, "z": -413 }
+]

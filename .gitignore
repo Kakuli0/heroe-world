@@ -1,5 +1,6 @@
 node_modules/
 dist/
+__pycache__/
 .env*
 
 # Descargas en bruto: pesan mucho y se vuelven a bajar con los scripts

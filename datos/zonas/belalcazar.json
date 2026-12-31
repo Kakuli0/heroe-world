@@ -7,6 +7,7 @@
   "radioDetalle": 2048,
   "radioLejano": 10240,
   "radioHorizonte": 30720,
+  "puentes": [{ "eje": [[-1392.6, -350.5], [-1326.6, -286.4]], "ancho": 8 }],
   "capturas": {
     "plaza": { "x": -22, "z": 14, "altura": 6, "rumbo": 61, "cabeceo": -3 },
     "castillo-desde-el-pueblo": { "x": 252, "z": -190, "altura": 6, "rumbo": 342, "cabeceo": 4 },

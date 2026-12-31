@@ -4,13 +4,12 @@
  * Tejas, puertas y ventanas. Se pintan al arrancar, sin descargar imágenes, y cada una es una capa de la misma textura.
  */
 import { DataArrayTexture, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, SRGBColorSpace } from 'three';
-import { CAL, GRANITO, HUECO, TINTA } from './estilo';
+import { CAL, GRANITO, HUECO, MADERA, TINTA } from './estilo';
 
 type Pincel = CanvasRenderingContext2D;
 
 const PIXELES = 512;
 const REFLEJO = 0x62799b;
-const MADERA = 0x7d4e33;
 const CARPINTERIA_CLARA = 0xf0ede6;
 
 /** `ancho` y `alto` son los de verdad, en metros, y en metros se pinta. */
@@ -159,6 +158,13 @@ export const SILLARES = nuevo(6, 6, (p) => {
       x += largo;
     }
   }
+});
+
+/** Portones: tablas de pie y una fila de clavos por metro. */
+export const TABLAS = nuevo(1, 1, (p) => {
+  const ejes = [0.125, 0.375, 0.625, 0.875];
+  rayas(p, 0.014, ejes.map((x) => [x, 0, x, 1]));
+  for (const x of ejes) caja(p, 0xd9b45a, x + 0.1, 0.5, 0.05, 0.05, 0.01);
 });
 
 export const CHAPA = nuevo(1, 1, (p) => {

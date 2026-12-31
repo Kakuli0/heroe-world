@@ -1,97 +1,17 @@
 """
 @author Alonso Coronado Alcalde
 
-Modela el castillo y lo exporta para el juego:
-
-    blender --background --factory-startup --python hitos/castillo.py -- <zona>
-
-Todo va en metros del mapa: `x` al este, `z` al sur, `y` sobre el origen. Plantas y alturas salen del LiDAR de 2024 (error de
-unos 5 cm); los huecos, de medir sobre fotos de Wikimedia Commons (unos 25 cm), hechas por Kani, Tulumnes, PMRMaeyaert y Toni
-Valls Pou. Lo que no se ha podido medir dice «estimado». Los muros se nombran de izquierda a derecha según se ven desde fuera.
+El castillo, en ruinas como está hoy. Plantas y alturas salen del LiDAR de 2024 (error de unos 5 cm); los huecos, de medir sobre
+fotos de Wikimedia Commons (unos 25 cm), hechas por Kani, Tulumnes, PMRMaeyaert y Toni Valls Pou.
 """
 
-import json
 import sys
-from math import atan2, cos, floor, hypot, pi, radians, sin, sqrt
+from math import atan2, floor, radians, sqrt
 from pathlib import Path
 from random import Random
 
-import bmesh
-import bpy
-
-ZONA = sys.argv[sys.argv.index("--") + 1]
-CARPETA = Path(__file__).resolve().parents[1] / "public/mapas" / ZONA
-HITO = next(h for h in json.loads((CARPETA / "hitos.json").read_text(encoding="utf8")) if h["id"] == "castillo")
-
-bpy.ops.wm.read_factory_settings(use_empty=True)
-MATERIALES = [bpy.data.materials.new(nombre) for nombre in ("granito", "pizarra", "ladrillo", "hierba", "hueco")]
-
-
-def coleccion(nombre):
-    nueva = bpy.data.collections.new(nombre)
-    bpy.context.scene.collection.children.link(nueva)
-    return nueva
-
-
-SOLIDOS, HUECOS, DETALLE = coleccion("solidos"), coleccion("huecos"), coleccion("detalle")
-
-
-# --- Piezas ---------------------------------------------------------------------------------------------------------------
-
-
-def cuerpo(destino, anillos, material="granito", fondo=None):
-    """Sólido cerrado que pasa por una fila de contornos con los mismos puntos. `fondo` es el material del primero."""
-    n, k = len(anillos[0]), len(anillos)
-    caras = [tuple(range(n)), tuple(range(n * (k - 1), n * k))]
-    caras += [(j * n + i, j * n + (i + 1) % n, (j + 1) * n + (i + 1) % n, (j + 1) * n + i) for j in range(k - 1) for i in range(n)]
-    malla = bpy.data.meshes.new("cuerpo")
-    # En Blender el norte es +Y. Al exportar vuelve a ser -Z.
-    malla.from_pydata([(x - HITO["x"], HITO["z"] - z, y - HITO["y"]) for anillo in anillos for x, y, z in anillo], [], caras)
-    for m in MATERIALES:
-        malla.materials.append(m)
-    malla.polygons.foreach_set("material_index", [malla.materials.find(fondo or material)] + [malla.materials.find(material)] * (len(caras) - 1))
-    bm = bmesh.new()
-    bm.from_mesh(malla)
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    bm.to_mesh(malla)
-    bm.free()
-    destino.objects.link(bpy.data.objects.new("cuerpo", malla))
-
-
-def en_alto(planta, alto):
-    """`alto` puede ser una altura por esquina: así se hacen las coronaciones en ruina."""
-    return [(x, y, z) for (x, z), y in zip(planta, alto if isinstance(alto, list) else [alto] * len(planta))]
-
-
-def prisma(planta, bajo, alto, material="granito", destino=SOLIDOS):
-    cuerpo(destino, [en_alto(planta, bajo), en_alto(planta, alto)], material)
-
-
-def pared(a, b):
-    """La cara exterior de un muro: da el punto a `s` metros de `a`, a la altura `y` y `sale` metros por delante."""
-    largo = hypot(b[0] - a[0], b[1] - a[1])
-    ux, uz = (b[0] - a[0]) / largo, (b[1] - a[1]) / largo
-    return lambda s, y, sale=0.0: (a[0] + ux * s - uz * sale, y, a[1] + uz * s + ux * sale)
-
-
-def pieza(cara, contorno, sale=0.15, grosor=0.6, material="granito"):
-    cuerpo(SOLIDOS, [[cara(s, y, d) for s, y in contorno] for d in (sale - grosor, sale)], material)
-
-
-def hueco(cara, contorno, fondo=1.2, interior="hueco"):
-    cuerpo(HUECOS, [[cara(s, y, d) for s, y in contorno] for d in (-fondo, 0.7)], "granito", interior)
-
-
-def caja(s0, s1, y0, y1):
-    return [(s0, y0), (s1, y0), (s1, y1), (s0, y1)]
-
-
-def arco(s0, s1, y0, y1, flecha=None, lados=8):
-    """Hueco con la parte de arriba en arco. Sin `flecha`, de medio punto."""
-    radio = (s1 - s0) / 2
-    flecha = flecha or radio
-    curva = [(s0 + radio + radio * cos(pi * i / lados), y1 - flecha + flecha * sin(pi * i / lados)) for i in range(lados + 1)]
-    return [(s0, y0), (s1, y0), *curva]
+sys.path.append(str(Path(__file__).parent))
+from piezas import *  # noqa: E402, F403
 
 
 def roto(s0, s1, y0, y1):
@@ -100,17 +20,6 @@ def roto(s0, s1, y0, y1):
     puntos = [(r * cos(g), r * sin(g)) for r, g in ((suerte.uniform(0.75, 1.2), 2 * pi * i / 11) for i in range(11))]
     (s_min, y_min), (s_max, y_max) = (tuple(lado(p[i] for p in puntos) for i in (0, 1)) for lado in (min, max))
     return [(s0 + (s1 - s0) * (s - s_min) / (s_max - s_min), y0 + (y1 - y0) * (y - y_min) / (y_max - y_min)) for s, y in puntos]
-
-
-def torno(x, z, perfil, lados=16):
-    """Pieza redonda. `perfil` son parejas de radio y altura, de abajo arriba."""
-    cuerpo(SOLIDOS, [[(x + r * cos(2 * pi * i / lados), y, z + r * sin(2 * pi * i / lados)) for i in range(lados)] for r, y in perfil])
-
-
-def encoger(planta, metros):
-    """La misma planta, con cada esquina `metros` más cerca del centro."""
-    cx, cz = (sum(p[i] for p in planta) / len(planta) for i in (0, 1))
-    return [(x + (cx - x) * metros / hypot(cx - x, cz - z), z + (cz - z) * metros / hypot(cx - x, cz - z)) for x, z in planta]
 
 
 def canes(linea, alto, largo=1.25, paso=0.72, lejos_de=()):
@@ -474,54 +383,8 @@ def muralla():
     hueco(oeste, [(1.1, 3), *luz, (9.1, 3)], 4, "pizarra")
 
 
-# --- Montaje --------------------------------------------------------------------------------------------------------------
-
-
-def juntar(piezas):
-    bm = bmesh.new()
-    for pieza_suelta in piezas.objects:
-        bm.from_mesh(pieza_suelta.data)
-    malla = bpy.data.meshes.new(piezas.name)
-    for m in MATERIALES:
-        malla.materials.append(m)
-    bm.to_mesh(malla)
-    bm.free()
-    return malla
-
-
-def tallar():
-    """Une los sólidos y les quita los huecos: así hay arista donde se encuentran dos muros y ninguna cara escondida."""
-    primero = SOLIDOS.objects[0]
-    SOLIDOS.objects.unlink(primero)
-    bpy.context.scene.collection.objects.link(primero)
-    for operacion, piezas in (("UNION", SOLIDOS), ("DIFFERENCE", HUECOS)):
-        paso = primero.modifiers.new(operacion, "BOOLEAN")
-        paso.operation, paso.operand_type, paso.collection = operacion, "COLLECTION", piezas
-        paso.solver = "MANIFOLD"
-    malla = bpy.data.meshes.new_from_object(primero.evaluated_get(bpy.context.evaluated_depsgraph_get()))
-    bm = bmesh.new()
-    bm.from_mesh(malla)
-    assert all(arista.is_manifold for arista in bm.edges), "La estructura ha quedado abierta: falta alguna cara"
-    bm.free()
-    return malla
-
-
 homenaje()
 recinto()
 palacio()
 muralla()
-estructura, detalle = tallar(), juntar(DETALLE)
-
-bpy.ops.object.select_all(action="DESELECT")
-for nombre, malla in (("estructura", estructura), ("detalle", detalle)):
-    objeto = bpy.data.objects.new(nombre, malla)
-    bpy.context.scene.collection.objects.link(objeto)
-    objeto.select_set(True)
-    malla.calc_loop_triangles()
-    print(f"{nombre}: {len(malla.loop_triangles)} triángulos")
-
-archivo = CARPETA / "hitos/castillo.glb"
-archivo.parent.mkdir(exist_ok=True)
-# Sin normales ni texturas: el juego calcula unas y no usa las otras.
-bpy.ops.export_scene.gltf(filepath=str(archivo), use_selection=True, export_normals=False, export_texcoords=False)
-print(f"{archivo.name}: {archivo.stat().st_size / 1024:.0f} kB")
+exportar()

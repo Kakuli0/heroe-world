@@ -78,6 +78,21 @@ def alturas(carpeta, zoom, este, norte):
     return arriba * (1 - v) + abajo * v
 
 
+def quitar_puente(malla, eje, puente):
+    """El relieve trae los puentes modelados aparte como si fueran tierra: debajo se deja el cauce, uniendo las dos orillas."""
+    x, z = np.meshgrid(eje, eje)
+    (x0, z0), (x1, z1) = puente["eje"]
+    largo = math.hypot(x1 - x0, z1 - z0)
+    ux, uz = (x1 - x0) / largo, (z1 - z0) / largo
+    u, v = (x - x0) * ux + (z - z0) * uz, (z - z0) * ux - (x - x0) * uz
+    debajo = (0 < u) & (u < largo) & (abs(v) < puente["ancho"] / 2)
+    assert debajo.any(), "el puente cae fuera del mapa"
+    # shortcut: las orillas se unen de oeste a este. Un puente que vaya en esa dirección necesitaría unirlas de norte a sur.
+    for alturas_fila, tapados in zip(malla, debajo):
+        if tapados.any():
+            alturas_fila[tapados] = np.interp(eje[tapados], eje[~tapados], alturas_fila[~tapados])
+
+
 def main(id_zona):
     zona = json.loads((RAIZ / f"datos/zonas/{id_zona}.json").read_text(encoding="utf8"))
     originales = RAIZ / f"datos/originales/{id_zona}/relieve"
@@ -98,6 +113,9 @@ def main(id_zona):
         eje = np.arange(-radio, radio + 1, nivel["lado"] // nivel["muestras"], dtype=float)
         x, z = np.meshgrid(eje, eje)
         mallas[nombre] = alturas(originales, nivel["zoom"], este + x, norte - z)
+        if nombre == "cerca":
+            for puente in zona["puentes"]:
+                quitar_puente(mallas[nombre], eje, puente)
 
     medio = len(mallas["cerca"]) // 2
     altitud = math.floor(mallas["cerca"][medio, medio] / 10) * 10
@@ -136,6 +154,7 @@ def main(id_zona):
             "MDT50 2022-2025 CC-BY 4.0 scne.es",
             "Dirección General del Catastro",
             "Obra derivada de LiDAR-PNOA-cob3 2022-2025 CC-BY 4.0 scne.es",
+            "Obra derivada de PNOA 2025 CC-BY 4.0 scne.es",
             "Fondo Español de Garantía Agraria (FEGA), CC BY 4.0",
             "© colaboradores de OpenStreetMap, ODbL",
         ],

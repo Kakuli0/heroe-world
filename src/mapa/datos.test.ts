@@ -39,3 +39,8 @@ test.each(Object.values(mapas))('al mapa $id no le falta el modelo de ningún mo
   const modelos = hitos[`/public/mapas/${id}/hitos.json`].map((hito) => `/public/mapas/${id}/hitos/${hito.id}.glb`);
   expect(modelos.filter((modelo) => !(modelo in archivos))).toEqual([]);
 });
+
+test.each(Object.entries(hitos))('los edificios que sustituye %s existen', (ruta, lista) => {
+  const ids = new Set(edificios[ruta.replace('hitos.json', 'edificios.json')].map(({ id }) => id));
+  expect(lista.flatMap(({ sustituye = [] }) => sustituye).filter((id) => !ids.has(id))).toEqual([]);
+});

@@ -7,7 +7,7 @@ import { Scene, Timer, WebGLRenderer } from 'three';
 import { crearCamara } from './mapa/camara';
 import { CamaraLibre } from './mapa/camara-libre';
 import { crearEdificios, type Edificio } from './mapa/edificios';
-import { cargarHitos } from './mapa/hitos';
+import { cargarHitos, type Hito } from './mapa/hitos';
 import { cargarRelieve, pedir } from './mapa/relieve';
 import { Terreno } from './mapa/terreno';
 import { crearMuestra } from './muestras/muestra';
@@ -33,8 +33,12 @@ async function arrancar(): Promise<void> {
   const terreno = await Terreno.crear(relieve);
   escena.add(terreno.grupo);
 
-  const edificios = (await (await pedir(`${relieve.mapa.id}/edificios.json`)).json()) as Edificio[];
-  escena.add(crearEdificios(edificios), await cargarHitos(relieve.mapa.id));
+  const zona = relieve.mapa.id;
+  const [edificios, hitos] = (await Promise.all(
+    ['edificios', 'hitos'].map(async (lista) => (await pedir(`${zona}/${lista}.json`)).json()),
+  )) as [Edificio[], Hito[]];
+  const sustituidos = new Set(hitos.flatMap(({ sustituye = [] }) => sustituye));
+  escena.add(crearEdificios(edificios.filter(({ id }) => !sustituidos.has(id))), await cargarHitos(zona, hitos));
 
   const camara = crearCamara(innerWidth / innerHeight);
 

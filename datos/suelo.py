@@ -122,8 +122,10 @@ def main(id_zona):
             vias.append((linea.buffer(ancho / 2), tipo))
             if etiquetas["highway"] in DE_FACHADA_A_FACHADA:
                 vias.append((ensanchar(linea, casas, casco), tipo))
+    # Debajo de los puentes modelados aparte pasa el arroyo, no la calle.
+    puentes = shapely.union_all([shapely.LineString(p["eje"]).buffer(p["ancho"] / 2, cap_style="flat") for p in zona["puentes"]])
     # Los caminos primero: donde se cruzan con una calle, manda la calle.
-    capas += sorted(vias, key=lambda v: v[1] != TIERRA)
+    capas += sorted(((shapely.difference(f, puentes), t) for f, t in vias), key=lambda v: v[1] != TIERRA)
 
     shutil.rmtree(destino / "suelo", ignore_errors=True)
     peso = 0
