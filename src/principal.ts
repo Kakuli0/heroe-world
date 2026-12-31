@@ -53,6 +53,9 @@ async function arrancar(): Promise<void> {
   addEventListener('resize', ajustarTamano);
   ajustarTamano();
 
+  // Para `npm run capturas`, que mueve la cámara a los puntos fijos. En la versión publicada no está.
+  if (import.meta.env.DEV) Object.assign(window, { juego: { camara, libre, relieve, terreno } });
+
   const reloj = new Timer();
   reloj.connect(document);
   pintor.setAnimationLoop((instante) => {

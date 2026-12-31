@@ -10,6 +10,7 @@
     "tipos": "tsc",
     "pruebas": "vitest run",
     "build": "vite build --base=./",
+    "capturas": "node capturas.js",
     "comprobar": "npm run tipos && npm run pruebas && npm run build"
   },
   "dependencies": {
