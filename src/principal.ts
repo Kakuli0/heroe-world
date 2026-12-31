@@ -12,8 +12,19 @@ import { Terreno } from './mapa/terreno';
 import { crearMuestra } from './muestras/muestra';
 
 const panel = document.querySelector<HTMLElement>('#panel')!;
+const aviso = document.querySelector<HTMLElement>('#aviso')!;
 
 async function arrancar(): Promise<void> {
+  // Se pone antes de crear el pintor: si el navegador no puede con el 3D, ahí se acaba todo y el aviso se queda.
+  aviso.hidden = false;
+  // Con distancias de kilómetros, la profundidad normal hace parpadear las superficies lejanas.
+  const pintor = new WebGLRenderer({ antialias: true, reversedDepthBuffer: true });
+  pintor.shadowMap.enabled = true;
+  // Por el nombre, porque `failIfMajorPerformanceCaveat` da por bueno el sustituto que usa Windows.
+  const gl = pintor.getContext();
+  const grafica = gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info')?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER);
+  aviso.hidden = !/SwiftShader|Basic Render|llvmpipe/.test(grafica);
+
   const relieve = await cargarRelieve();
   document.title = `Héroe · ${relieve.mapa.nombre}`;
 
@@ -26,9 +37,6 @@ async function arrancar(): Promise<void> {
 
   const camara = crearCamara(innerWidth / innerHeight);
 
-  // Con distancias de kilómetros, la profundidad normal hace parpadear las superficies lejanas.
-  const pintor = new WebGLRenderer({ antialias: true, reversedDepthBuffer: true });
-  pintor.shadowMap.enabled = true;
   document.body.prepend(pintor.domElement);
 
   const libre = new CamaraLibre(camara, relieve);
@@ -67,5 +75,5 @@ async function arrancar(): Promise<void> {
 
 arrancar().catch((error: unknown) => {
   console.error(error);
-  panel.textContent = 'No se ha podido cargar el mapa. Recarga la página para volver a intentarlo.';
+  panel.textContent = 'El juego no ha podido arrancar. Recarga la página para volver a intentarlo.';
 });
