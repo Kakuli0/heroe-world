@@ -4,6 +4,7 @@
  * Arranque del juego.
  */
 import { Scene, Timer, WebGLRenderer } from 'three';
+import { crearArboles, type Arbol } from './mapa/arboles';
 import { crearCamara } from './mapa/camara';
 import { CamaraLibre } from './mapa/camara-libre';
 import { crearEdificios, type Edificio } from './mapa/edificios';
@@ -34,11 +35,13 @@ async function arrancar(): Promise<void> {
   escena.add(terreno.grupo);
 
   const zona = relieve.mapa.id;
-  const [edificios, hitos] = (await Promise.all(
-    ['edificios', 'hitos'].map(async (lista) => (await pedir(`${zona}/${lista}.json`)).json()),
-  )) as [Edificio[], Hito[]];
+  const [edificios, hitos, arboles] = (await Promise.all(
+    ['edificios', 'hitos', 'arboles'].map(async (lista) => (await pedir(`${zona}/${lista}.json`)).json()),
+  )) as [Edificio[], Hito[], Arbol[]];
   const sustituidos = new Set(hitos.flatMap(({ sustituye = [] }) => sustituye));
   escena.add(crearEdificios(edificios.filter(({ id }) => !sustituidos.has(id))), await cargarHitos(zona, hitos));
+  const arbolado = crearArboles(arboles);
+  escena.add(arbolado.grupo);
 
   const camara = crearCamara(innerWidth / innerHeight);
 
@@ -68,6 +71,7 @@ async function arrancar(): Promise<void> {
     // Con un tope: si la imagen se para un segundo, la cámara no pega un salto de cientos de metros.
     libre.mover(Math.min(reloj.getDelta(), 0.1));
     terreno.actualizar(camara.position);
+    arbolado.actualizar(camara.position);
     moverSombra();
     pintor.render(escena, camara);
 

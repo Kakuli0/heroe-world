@@ -5,6 +5,7 @@
  */
 import { ShapeUtils, Vector2 } from 'three';
 import { expect, test } from 'vitest';
+import { ESPECIES, type Arbol } from './arboles';
 import type { Edificio } from './edificios';
 import type { Hito } from './hitos';
 import type { DatosMapa } from './relieve';
@@ -13,6 +14,7 @@ const mapas = import.meta.glob<DatosMapa>('/public/mapas/*/mapa.json', { eager: 
 const archivos = import.meta.glob(['/public/mapas/**/*.bin', '/public/mapas/**/*.glb']);
 const edificios = import.meta.glob<Edificio[]>('/public/mapas/*/edificios.json', { eager: true, import: 'default' });
 const hitos = import.meta.glob<Hito[]>('/public/mapas/*/hitos.json', { eager: true, import: 'default' });
+const arboles = import.meta.glob<Arbol[]>('/public/mapas/*/arboles.json', { eager: true, import: 'default' });
 
 test.each(Object.values(mapas))('al mapa $id no le falta ningún trozo', ({ id, trozos }) => {
   const rutas = trozos.flatMap(({ nivel, col, fila }) => {
@@ -43,4 +45,12 @@ test.each(Object.values(mapas))('al mapa $id no le falta el modelo de ningún mo
 test.each(Object.entries(hitos))('los edificios que sustituye %s existen', (ruta, lista) => {
   const ids = new Set(edificios[ruta.replace('hitos.json', 'edificios.json')].map(({ id }) => id));
   expect(lista.flatMap(({ sustituye = [] }) => sustituye).filter((id) => !ids.has(id))).toEqual([]);
+});
+
+test.each(Object.entries(arboles))('en %s los árboles tienen todos sus datos y son de una especie conocida', (_, lista) => {
+  const malos = lista.filter((arbol) => {
+    const [, , , alto, radio, especie] = arbol;
+    return arbol.length !== 6 || !arbol.every(Number.isFinite) || alto <= 0 || radio <= 0 || !(especie in ESPECIES);
+  });
+  expect(malos).toEqual([]);
 });
