@@ -47,6 +47,8 @@ export class Terreno {
 
   private constructor(relieve: Relieve, suelos: Map<string, MeshToonMaterial>) {
     this.relieve = relieve;
+    // Lo último: así no se pinta el suelo que luego tapan las casas, las calles y los árboles.
+    this.grupo.renderOrder = 1;
     const { cerca, lejos } = relieve.mapa.niveles;
     const porLado = lejos.lado / cerca.lado;
 

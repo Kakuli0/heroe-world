@@ -24,7 +24,7 @@ HITO = next(h for h in json.loads((CARPETA / "hitos.json").read_text(encoding="u
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 # Los mismos nombres que en `src/mapa/hitos.ts`, que es quien les pone el aspecto.
-NOMBRES = ("granito", "pizarra", "ladrillo", "hierba", "hueco", "teja", "cal", "madera", "hierro", "agua", "roca")
+NOMBRES = ("granito", "pizarra", "ladrillo", "hierba", "hueco", "teja", "cal", "madera", "hierro", "agua", "roca", "mamposteria", "seto", "canto")
 MATERIALES = [bpy.data.materials.new(nombre) for nombre in NOMBRES]
 
 
@@ -145,10 +145,10 @@ def disco(s, y, radio, lados=12):
     return [(s + radio * cos(2 * pi * i / lados), y + radio * sin(2 * pi * i / lados)) for i in range(lados)]
 
 
-def torno(x, z, perfil, lados=16, material="granito", destino=SOLIDOS):
+def torno(x, z, perfil, lados=16, material="granito", destino=SOLIDOS, fondo=None):
     """Pieza redonda. `perfil` son parejas de radio y altura, de abajo arriba."""
     anillos = [[(x + r * cos(2 * pi * i / lados), y, z + r * sin(2 * pi * i / lados)) for i in range(lados)] for r, y in perfil]
-    cuerpo(destino, anillos, material)
+    cuerpo(destino, anillos, material, fondo)
 
 
 def encoger(planta, metros):

@@ -167,6 +167,18 @@ export const TABLAS = nuevo(1, 1, (p) => {
   for (const x of ejes) caja(p, 0xd9b45a, x + 0.1, 0.5, 0.05, 0.05, 0.01);
 });
 
+/** Hiladas a través de la calle y, cada cuatro metros, una franja de losas. A lo ancho del dibujo va la calle. */
+export const ADOQUIN = nuevo(4, 4, (p) => {
+  p.strokeStyle = '#9d9285';
+  for (let i = 0; i < 18; i++) {
+    for (let j = 0; j < 13; j++) {
+      const color = [0xffffff, 0xf3eee6, 0xe6dfd5, 0xfaf7f2, 0xece6dd][(i * 7 + j * 3 + ((i * j) % 4)) % 5];
+      caja(p, color, 0.4 + i * 0.2, (j - (i % 2) / 2) / 3, 0.2, 1 / 3, 0.022);
+    }
+  }
+  for (let j = 0; j < 4; j++) caja(p, 0xfdfbf7, 0, j, 0.4, 1, 0.03);
+});
+
 export const CHAPA = nuevo(1, 1, (p) => {
   for (let i = 0; i < 4; i++) {
     p.fillStyle = '#dcdcdc';

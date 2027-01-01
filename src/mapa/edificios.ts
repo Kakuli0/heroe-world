@@ -1,7 +1,7 @@
 /**
  * @author Alonso Coronado Alcalde
  *
- * Edificios: levanta las paredes y el tejado sobre cada planta, les pone puertas y ventanas y los junta por trozos.
+ * Edificios: levanta las paredes y el tejado sobre cada planta, les pone puertas y ventanas y los junta por trozos con lo que hay en la calle.
  */
 import {
   BufferGeometry,
@@ -23,6 +23,7 @@ import {
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
+import type { Pieza } from './calles';
 import { CHAPA, LISO, crearDibujos, medidas } from './dibujos';
 import { CAL, TINTA, colorear } from './estilo';
 import { abrirHuecos, azar, completarPuertas, vestir } from './fachadas';
@@ -48,6 +49,16 @@ export interface Edificio {
   fachadas?: Pared[][];
   plantas: number;
   uso: string | null;
+}
+
+/** Donde se dibuja un trozo: lo que usan las casas y las piezas de la calle. */
+export interface Obra {
+  /** Una cara plana y convexa. Cada esquina lleva su sitio y qué punto del dibujo le toca. */
+  cara: (color: number, dibujo: number, esquinas: [x: number, y: number, z: number, u?: number, v?: number][], destino?: number[]) => void;
+  /** Como `destino`, para lo que no da una sombra que se note. */
+  sinSombra: number[];
+  /** Las líneas de tinta, de seis en seis números. */
+  aristas: number[];
 }
 
 const LADO = 512;
@@ -80,7 +91,7 @@ function sobresalir(anillo: Vector2[], vuelos: number[]): Vector2[][] {
   });
 }
 
-export function levantar(edificios: Edificio[]) {
+export function levantar(edificios: Edificio[], piezas: Pieza[] = []) {
   const posiciones: number[] = [];
   const normales: number[] = [];
   const colores: number[] = [];
@@ -91,13 +102,7 @@ export function levantar(edificios: Edificio[]) {
   const tinte = new Color();
   const normal = new Vector3();
 
-  /** Una cara plana y convexa. Cada esquina lleva su sitio y qué punto del dibujo le toca. */
-  function cara(
-    color: number,
-    dibujo: number,
-    esquinas: [x: number, y: number, z: number, u?: number, v?: number][],
-    destino = indices,
-  ): void {
+  const cara: Obra['cara'] = (color, dibujo, esquinas, destino = indices) => {
     normal.set(0, 0, 0);
     esquinas.forEach(([x, y, z], i) => {
       const [xx, yy, zz] = esquinas[(i + 1) % esquinas.length];
@@ -117,7 +122,9 @@ export function levantar(edificios: Edificio[]) {
       dibujos.push(u, v, dibujo);
       if (i > 1) destino.push(primera, primera + i - 1, primera + i);
     });
-  }
+  };
+
+  for (const { poner } of piezas) poner({ cara, aristas, sinSombra });
 
   for (const edificio of edificios) {
     const { planta, huecos, base, alto, fachadas, cumbrera: [cx, cz, rumbo] = [0, 0, 0], caidas = [0, 0] } = edificio;
@@ -272,14 +279,19 @@ export function contornear(lineas: LineSegmentsGeometry, tinta: LineMaterial): L
   return new LineSegments2(lineas, tinta);
 }
 
-export function crearEdificios(edificios: Edificio[]): Group {
+export function crearEdificios(edificios: Edificio[], piezas: Pieza[]): Group {
   const material = materialConDibujos();
   const tinta = new LineMaterial({ color: TINTA, worldUnits: true, linewidth: GROSOR_CONTORNO });
-  const trozos = Map.groupBy(edificios, ({ planta: [[x, z]] }) => `${Math.floor(x / LADO)} ${Math.floor(z / LADO)}`);
+  // A toda la línea le pone la profundidad de sus puntas: el bordillo que pasa junto a la cámara se hundiría en la acera.
+  // shortcut: busca el texto exacto de three 0.188; al actualizarlo, mirar que el bordillo siga entero a los pies.
+  tinta.vertexShader = tinta.vertexShader.replace('if ( clip.w > 0.0 ) clip.z = clipPose.z * clip.w;', '');
+  const trozo = (x: number, z: number) => `${Math.floor(x / LADO)} ${Math.floor(z / LADO)}`;
+  const casas = Map.groupBy(edificios, ({ planta: [[x, z]] }) => trozo(x, z));
+  const calles = Map.groupBy(piezas, ({ x, z }) => trozo(x, z));
   const grupo = new Group();
   completarPuertas(edificios);
-  for (const trozo of trozos.values()) {
-    const { geometria, aristas, conSombra } = levantar(trozo);
+  for (const sitio of new Set([...casas.keys(), ...calles.keys()])) {
+    const { geometria, aristas, conSombra } = levantar(casas.get(sitio) ?? [], calles.get(sitio));
     const malla = new Mesh(geometria, material);
     malla.castShadow = malla.receiveShadow = true;
     // Ventanas y cantos van al final: pegados a la pared o al tejado, su sombra no se ve y dibujarla cuesta.

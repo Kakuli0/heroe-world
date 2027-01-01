@@ -5,6 +5,7 @@
  */
 import { Scene, Timer, WebGLRenderer } from 'three';
 import { crearArboles, type Arbol } from './mapa/arboles';
+import { trazarCalles, type Calles, type Farola } from './mapa/calles';
 import { crearCamara } from './mapa/camara';
 import { CamaraLibre } from './mapa/camara-libre';
 import { crearEdificios, type Edificio } from './mapa/edificios';
@@ -35,11 +36,12 @@ async function arrancar(): Promise<void> {
   escena.add(terreno.grupo);
 
   const zona = relieve.mapa.id;
-  const [edificios, hitos, arboles] = (await Promise.all(
-    ['edificios', 'hitos', 'arboles'].map(async (lista) => (await pedir(`${zona}/${lista}.json`)).json()),
-  )) as [Edificio[], Hito[], Arbol[]];
+  const [edificios, hitos, arboles, calles, farolas] = (await Promise.all(
+    ['edificios', 'hitos', 'arboles', 'calles', 'farolas'].map(async (lista) => (await pedir(`${zona}/${lista}.json`)).json()),
+  )) as [Edificio[], Hito[], Arbol[], Calles, Farola[]];
   const sustituidos = new Set(hitos.flatMap(({ sustituye = [] }) => sustituye));
-  escena.add(crearEdificios(edificios.filter(({ id }) => !sustituidos.has(id))), await cargarHitos(zona, hitos));
+  const casas = edificios.filter(({ id }) => !sustituidos.has(id));
+  escena.add(crearEdificios(casas, trazarCalles(calles, farolas)), await cargarHitos(zona, hitos));
   const arbolado = crearArboles(arboles);
   escena.add(arbolado.grupo);
 

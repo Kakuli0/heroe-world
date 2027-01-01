@@ -157,6 +157,7 @@ def main(id_zona):
             "Obra derivada de PNOA 2025 CC-BY 4.0 scne.es",
             "Fondo Español de Garantía Agraria (FEGA), CC BY 4.0",
             "© colaboradores de OpenStreetMap, ODbL",
+            zona["alumbrado"]["fuente"],
         ],
     }
     (destino / "mapa.json").write_text(json.dumps(mapa, ensure_ascii=False), encoding="utf8")

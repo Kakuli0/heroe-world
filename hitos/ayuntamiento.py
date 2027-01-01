@@ -1,9 +1,10 @@
 """
 @author Alonso Coronado Alcalde
 
-El ayuntamiento, con su escalinata y la nave de detrás. Planta y alturas salen del LiDAR de 2024 (error de unos 5 cm); puertas y
-ventanas, de medir sobre fotos (unos 25 cm) de Bartolome.munoz en Wikimedia Commons y del Instituto Andaluz del Patrimonio
-Histórico. Las placas solares del tejado no están.
+El ayuntamiento, con su escalinata, la nave de detrás y la plaza. Planta y alturas salen del LiDAR de 2024 (error de unos 5 cm);
+puertas, ventanas, barandillas y fuente, de medir sobre fotos (unos 25 cm) de Bartolome.munoz en Wikimedia Commons, del Instituto
+Andaluz del Patrimonio Histórico y de la oficina de turismo. Las placas solares del tejado no están, ni los arriates de la plaza
+que tapan los árboles. Las losas del suelo no son de aquí: se ponen con las calles.
 
 `u` va a lo largo de la fachada, hacia el este, y `v` hacia la plaza.
 """
@@ -80,9 +81,78 @@ def escalinata():
         prisma(rect(a, b, 2.9, 5.1), BASE, 7.45)
 
 
+def setos():
+    """Los dos arriates y las macetas a los lados de la escalinata."""
+    for lado, arriba in ((-1, 7.5), (1, 7.6)):
+        planta = [en(lado * u, v) for u, v in ((5.1, 0.3), (10.7, 0.3), (10.7, 4.1), (9.9, 4.9), (5.9, 4.9), (5.1, 4.1))]
+        prisma(planta, BASE, 6.98)
+        prisma(encoger(planta, 0.25), BASE, arriba, "seto")
+        x, z = en(lado * 3.4, 3.2)
+        torno(x, z, [(0.22, 7.3), (0.28, 7.8)], 10, "cal", DETALLE)
+        torno(x, z, [(0.1, 7.8), (0.26, 8), (0.2, 8.2), (0.05, 8.3)], 8, "seto", DETALLE)
+
+
+def tapiz():
+    """De canto rodado, con dos marcos oscuros. Lo del centro no se distingue en la foto. Cada capa sube un centímetro."""
+    for i, (borde, material) in enumerate(((0, "canto"), (0.35, "pizarra"), (0.55, "canto"), (1.1, "pizarra"), (1.3, "canto"))):
+        planta = rect(borde - 2.8, 2.8 - borde, 5.6 + borde, 10.2 - borde)
+        prisma(planta, 6.5, [6.89 + i * 0.01] * 2 + [6.77 + i * 0.01] * 2, material, DETALLE)
+
+
+def pretil(a, b, ya, yb, vanos):
+    """El muro que sostiene la plaza, de izquierda a derecha según se ve desde la calle. `ya` e `yb` son las alturas de su albardilla."""
+    cara, largo = pared(a, b), hypot(b[0] - a[0], b[1] - a[1])
+    y = lambda s: ya + (yb - ya) * s / largo
+    for bajo, alto, sale, material in ((-3, 0, 0, "mamposteria"), (-0.62, -0.47, 0.05, "granito"), (-0.12, 0.01, 0.06, "granito")):
+        pieza(cara, [(0, ya + bajo), (largo, yb + bajo), (largo, yb + alto), (0, ya + alto)], sale, 0.45 + sale, material)
+    paso = largo / vanos
+    for i in range(vanos + 1):
+        s = paso * i
+        pieza(cara, caja(s - 0.3, s + 0.3, y(s) - 3, y(s) + 0.43), 0.1, 0.65)
+        pieza(cara, caja(s - 0.35, s + 0.35, y(s) + 0.43, y(s) + 0.56), 0.15, 0.75)
+    for i in range(vanos):
+        # La barandilla sube en arco entre pilar y pilar.
+        punto = lambda t, sube=0: (paso * i + 0.3 + (paso - 0.6) * t, y(paso * (i + t)) + 0.34 + 0.17 * sin(pi * t) + sube)
+        hierro = lambda contorno: pieza(cara, contorno, -0.2, 0.03, "hierro", DETALLE)
+        hierro([punto(t / 8) for t in range(9)] + [punto(t / 8, 0.05) for t in range(8, -1, -1)])
+        for t in range(1, 16):
+            s, arriba = punto(t / 16)
+            hierro(caja(s - 0.013, s + 0.013, y(s), arriba))
+
+
+def peldanos(x, z, radios, desde, hasta, altos):
+    """Escalera en curva que baja hacia su centro. Los ángulos van en grados, del este al sur."""
+    arco_de = lambda r: [(x + r * cos(pi * g / 180), z + r * sin(pi * g / 180)) for g in (desde + (hasta - desde) * i / 6 for i in range(7))]
+    for r, alto in zip(radios, altos):
+        prisma(arco_de(r) + arco_de(radios[0] + 0.35)[::-1], BASE - 1, alto)
+
+
+def fuente():
+    x, z = 3.9, 3.1
+    torno(x, z, [(2.45, BASE), (2.45, 6.8)], 24)
+    torno(x, z, [(1.8, BASE), (1.8, 7.3), (1.88, 7.34), (1.88, 7.47)], 24)
+    torno(x, z, [(1.55, 7.36), (1.55, 8)], 24, "granito", HUECOS, "agua")
+    # Lo que queda dentro del agua no puede ser sólido: el hueco se lo llevaría.
+    copa = [(0.25, 7.3), (0.25, 7.65), (0.16, 7.75), (0.16, 8.3), (0.22, 8.42), (0.42, 8.7), (0.44, 8.84), (0.12, 8.85)]
+    torno(x, z, [*copa, (0.19, 8.97), (0.12, 9.08), (0.07, 9.12), (0.11, 9.2), (0.02, 9.33)], 12, destino=DETALLE)
+
+
+def plaza():
+    """Muros y escaleras están 70 cm más afuera de lo que se midió: ahí el relieve ya ha terminado de bajar a la calle."""
+    pretil((-12.34, 19.88), (24.76, 11.38), 6.85, 7.08, 8)
+    pretil((28.1, 7.6), (24.9, -9.8), 7.14, 7.14, 4)
+    pretil((-23.46, -0.87), (-17.16, 17.53), 6.87, 6.86, 4)
+    peldanos(28.5, 10.65, [4.15 - 0.27 * i for i in range(7)], -98, -188, [6.7, 6.52, 6.35, 6.19, 6.02, 5.86, 5.72])
+    peldanos(-16.45, 20.65, [3.42, 3.07], -26, -98, [6.48, 6.26])
+
+
 edificio()
 portico()
 escalinata()
+setos()
+tapiz()
+fuente()
+plaza()
 # La nave de detrás, a un agua y girada: en el Catastro es el mismo edificio.
 planta, altos = [(9.2, -36.34), (10.77, -45.43), (-8.54, -50.42), (-10.61, -41.57)], [13.8, 12.5, 12.5, 13.8]
 prisma(planta, 6, altos, "cal")

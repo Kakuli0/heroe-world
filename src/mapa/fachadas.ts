@@ -7,6 +7,8 @@ import { CHAPA, COCHERAS, LISO, MARCOS, PORTON, PUERTAS, TEJA_CURVA, VENTANUCO, 
 import type { Edificio, Pared } from './edificios';
 import { AZOTEAS, CHAPAS, MUROS, MUROS_NAVE, TEJAS, ZOCALOS } from './estilo';
 
+/** Las puertas salen a ras de acera. */
+export const ALTO_ACERA = 0.15;
 /** Con menos caída que esto es una azotea; hasta `CAIDA_TEJA`, la teja no desagua y se pone chapa. */
 const CAIDA_AZOTEA = 0.06;
 const CAIDA_TEJA = 0.14;
@@ -93,13 +95,13 @@ export function abrirHuecos(
   const huecos: Hueco[] = [];
   const suelo = (s: number) => sueloA + ((sueloB - sueloA) * s) / largo;
 
-  /** Lo pone encogido si hace falta, hasta un límite. Si ni así cabe, o pisa a otro, no lo pone. Sin `altura`, va a pie de calle. */
+  /** Lo pone encogido si hace falta, hasta un límite. Si ni así cabe, o pisa a otro, no lo pone. Sin `altura`, va a ras de acera. */
   function poner(dibujo: number, s: number, altura: number | null, techo = Infinity, minimo = 0.7): Hueco | null {
     const { ancho, alto } = medidas(dibujo);
     const aLoAncho = Math.min(estilo.talla, (largo - 0.3) / ancho);
     const medio = (ancho * aLoAncho) / 2;
     const centro = Math.min(Math.max(s, medio + 0.15), largo - medio - 0.15);
-    const abajo = altura ?? suelo(centro) - 0.05;
+    const abajo = altura ?? suelo(centro) + ALTO_ACERA - 0.05;
     const libre = Math.min(techo, cima(centro - medio) - 0.2, cima(centro + medio) - 0.2) - abajo;
     const escala = Math.min(aLoAncho, libre / alto);
     const hueco = { dibujo, centro, abajo, ancho: ancho * escala, alto: alto * escala };

@@ -6,6 +6,7 @@
 import { ShapeUtils, Vector2 } from 'three';
 import { expect, test } from 'vitest';
 import { ESPECIES, type Arbol } from './arboles';
+import type { Calles, Farola } from './calles';
 import type { Edificio } from './edificios';
 import type { Hito } from './hitos';
 import type { DatosMapa } from './relieve';
@@ -15,6 +16,8 @@ const archivos = import.meta.glob(['/public/mapas/**/*.bin', '/public/mapas/**/*
 const edificios = import.meta.glob<Edificio[]>('/public/mapas/*/edificios.json', { eager: true, import: 'default' });
 const hitos = import.meta.glob<Hito[]>('/public/mapas/*/hitos.json', { eager: true, import: 'default' });
 const arboles = import.meta.glob<Arbol[]>('/public/mapas/*/arboles.json', { eager: true, import: 'default' });
+const calles = import.meta.glob<Calles>('/public/mapas/*/calles.json', { eager: true, import: 'default' });
+const farolas = import.meta.glob<Farola[]>('/public/mapas/*/farolas.json', { eager: true, import: 'default' });
 
 test.each(Object.values(mapas))('al mapa $id no le falta ningún trozo', ({ id, trozos }) => {
   const rutas = trozos.flatMap(({ nivel, col, fila }) => {
@@ -53,4 +56,18 @@ test.each(Object.entries(arboles))('en %s los árboles tienen todos sus datos y 
     return arbol.length !== 6 || !arbol.every(Number.isFinite) || alto <= 0 || radio <= 0 || !(especie in ESPECIES);
   });
   expect(malos).toEqual([]);
+});
+
+test.each(Object.entries(calles))('en %s no hay tramos de largo cero ni triángulos a medias', (_, { aceras, tapias, adoquines, losas }) => {
+  const lineas = [...aceras.bordillos, ...tapias.map(({ linea }) => linea)];
+  const malas = lineas.filter((linea) => linea.length < 2 || linea.slice(1).some(([x, , z], i) => x === linea[i][0] && z === linea[i][2]));
+  expect(malas).toEqual([]);
+  const caras = [...adoquines, ...losas].flatMap((suelo) => suelo.caras);
+  expect(caras.filter((cara) => cara.length !== 9 || !cara.every(Number.isFinite))).toEqual([]);
+});
+
+// El inventario municipal trae la dirección de cada farola: aquí solo puede haber números.
+test.each(Object.entries(farolas))('en %s las farolas llevan su sitio, sus luces y nada más', (_, lista) => {
+  const malas = lista.filter((farola) => farola.length < 5 || farola.length > 6 || !farola.every(Number.isFinite) || farola[3] < 1);
+  expect(malas).toEqual([]);
 });

@@ -24,7 +24,7 @@ const COLORES = [
   '#79a850', // encinar
   '#a6b868', // matorral
   '#b9b4b0', // asfalto
-  '#c9b8a0', // empedrado
+  '#c0b8ad', // empedrado
   '#cdc8c2', // acera
   '#dcb878', // tierra
   '#3f9fe0', // agua

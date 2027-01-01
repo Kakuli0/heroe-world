@@ -6,7 +6,7 @@
 @author Alonso Coronado Alcalde
 
 Suelo de una zona: cultivos del SIGPAC y calles, caminos y agua de OpenStreetMap, en imágenes donde cada píxel es un tipo.
-Antes hay que tener el relieve y los edificios. Uso: uv run datos/suelo.py <zona>
+Antes hay que tener el relieve, los edificios y las calles. Uso: uv run datos/suelo.py <zona>
 """
 import gzip
 import json
@@ -24,7 +24,7 @@ from rasterio.features import rasterize
 from rasterio.transform import from_origin
 
 RAIZ = Path(__file__).resolve().parent.parent
-PASTO, CULTIVO, OLIVAR, ENCINAR, MATORRAL, ASFALTO, EMPEDRADO, _, TIERRA, AGUA, ROCA, PATIO = range(12)
+PASTO, CULTIVO, OLIVAR, ENCINAR, MATORRAL, ASFALTO, EMPEDRADO, ACERA, TIERRA, AGUA, ROCA, PATIO = range(12)
 METROS_POR_PIXEL = {"cerca": 0.5, "lejos": 8}
 
 USOS = {
@@ -104,10 +104,9 @@ def main(id_zona):
 
     osm = leer_osm(originales / "osm.json", mapa["origen"])
     vias = []
+    # Los del casco son de tierra, como los patios: lo único que cambia es que las calles no se ensanchan sobre ellos.
+    parques = shapely.union_all([shapely.Polygon(l.coords) for e, l in osm if e.get("leisure") in ("park", "garden")])
     for etiquetas, linea in osm:
-        if etiquetas.get("leisure") in ("park", "garden"):
-            # En el casco son plazas. Fuera, como el cerro del castillo, el SIGPAC sabe mejor qué hay.
-            capas.append((shapely.Polygon(linea.coords).intersection(casco), EMPEDRADO))
         if etiquetas.get("natural") == "water" or etiquetas.get("leisure") == "swimming_pool":
             capas.append((shapely.Polygon(linea.coords), AGUA))
         if "waterway" in etiquetas:
@@ -121,11 +120,15 @@ def main(id_zona):
                 continue
             vias.append((linea.buffer(ancho / 2), tipo))
             if etiquetas["highway"] in DE_FACHADA_A_FACHADA:
-                vias.append((ensanchar(linea, casas, casco), tipo))
+                vias.append((ensanchar(linea, casas, casco).difference(parques), tipo))
     # Debajo de los puentes modelados aparte pasa el arroyo, no la calle.
     puentes = shapely.union_all([shapely.LineString(p["eje"]).buffer(p["ancho"] / 2, cap_style="flat") for p in zona["puentes"]])
     # Los caminos primero: donde se cruzan con una calle, manda la calle.
     capas += sorted(((shapely.difference(f, puentes), t) for f, t in vias), key=lambda v: v[1] != TIERRA)
+    # Debajo de los adoquines y las losas que se dibujan aparte, su color: de lejos el terreno se simplifica y asoma.
+    adoquines = json.loads((destino / "calles.json").read_text(encoding="utf8"))["adoquines"]
+    capas += ((shapely.Polygon(np.reshape(cara, (3, 3))[:, ::2]), EMPEDRADO) for tramo in adoquines for cara in tramo["caras"])
+    capas += ((shapely.Polygon(plaza), ACERA) for plaza in zona["plazas"])
 
     shutil.rmtree(destino / "suelo", ignore_errors=True)
     peso = 0

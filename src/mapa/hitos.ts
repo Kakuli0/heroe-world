@@ -26,7 +26,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import { LISO, SILLARES, TABLAS, TEJA_CURVA, medidas } from './dibujos';
 import { contornear, materialConDibujos } from './edificios';
-import { AGUA, CAL, HIERBA_SECA, HIERRO, HUECO, LADRILLO, MADERA, PIEDRA, PIZARRA, TEJAS, TINTA } from './estilo';
+import { AGUA, CAL, CANTO, HIERBA_SECA, HIERRO, HUECO, LADRILLO, MADERA, PIEDRA, PIZARRA, SETO, TEJAS, TINTA } from './estilo';
 import { pedir } from './relieve';
 
 /** Su modelo está en `hitos/<id>.glb`, en metros y ya orientado. */
@@ -39,8 +39,15 @@ export interface Hito {
   sustituye?: number[];
 }
 
-/** Los materiales llevan el mismo nombre en Blender. `caben` son cuántas piedras entran en un sillar, a lo ancho y a lo alto. */
-const ASPECTOS: Record<string, { color: number; dibujo?: number; caben?: [number, number] }> = {
+/** `caben` son cuántas piedras entran en un sillar, a lo ancho y a lo alto. */
+export interface Aspecto {
+  color: number;
+  dibujo?: number;
+  caben?: [number, number];
+}
+
+/** Los materiales llevan el mismo nombre en Blender. */
+export const ASPECTOS: Record<string, Aspecto> = {
   granito: { color: PIEDRA, dibujo: SILLARES },
   pizarra: { color: PIZARRA, dibujo: SILLARES, caben: [1.5, 2.5] },
   ladrillo: { color: LADRILLO, dibujo: SILLARES, caben: [3, 6] },
@@ -52,6 +59,9 @@ const ASPECTOS: Record<string, { color: number; dibujo?: number; caben?: [number
   hierro: { color: HIERRO },
   agua: { color: AGUA },
   roca: { color: PIZARRA },
+  mamposteria: { color: PIEDRA, dibujo: SILLARES, caben: [2, 1.5] },
+  seto: { color: SETO },
+  canto: { color: CANTO },
 };
 
 // Lo que no mira al sol se queda solo con la luz ambiente: con los tonos de las casas, una torre en sombra clarea junto a las esquinas.

@@ -16,6 +16,11 @@ export const HIERBA_SECA = 0xd8c07a;
 export const MADERA = 0x7d4e33;
 export const HIERRO = 0x4a4650;
 export const AGUA = 0x3f9fe0;
+export const LOSAS = 0xcdc8c2;
+export const ADOQUINES = 0xbdb5ab;
+export const LUZ = 0xfff1c2;
+export const CANTO = 0xdcc4a8;
+export const SETO = 0x5f9a46;
 
 /** Entre estos elige cada edificio; lo que se repite sale más. Son algo más oscuros de lo que se ven: el sol los aclara. */
 export const MUROS = [CAL, CAL, CAL, CAL, CAL, CAL, CAL, CAL, 0xede6d2, 0xe7d2a0, 0xe2dace];
